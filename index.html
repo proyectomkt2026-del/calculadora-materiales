@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>Calculadora de Materiales</title>
+  <link rel="stylesheet" href="./src/styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame top-inner">
+      <div class="brand"><span class="brand-icon" data-icon="layers"></span> <span>Calculadora de Materiales</span></div>
+      <button class="quiet" type="button" id="clear"><span data-icon="reset"></span> Limpiar cálculo</button>
+    </div>
+  </header>
+  <main class="frame">
+    <div class="intro">
+      <p class="eyebrow">HERRAMIENTA DE VENTAS</p>
+      <h1>Calculadora de Materiales</h1>
+      <p>Calcula cuántas cajas o unidades necesitas para cubrir uno o más espacios.</p>
+    </div>
+    <div class="workspace">
+      <form id="calculator" autocomplete="off" novalidate>
+        <section class="card" aria-labelledby="mode-title">
+          <div class="section-head"><span class="step" data-icon="layers"></span><div><h2 id="mode-title">¿Qué necesitas cubrir?</h2><p>Elige cómo se mide el material.</p></div></div>
+          <div id="modes" class="choices mode-choices"></div>
+        </section>
+        <section class="card" aria-labelledby="spaces-title">
+          <div class="section-head"><span class="step" data-icon="ruler"></span><div><h2 id="spaces-title">Dimensiones del espacio</h2><p>Ingresa las medidas de cada espacio que quieras cubrir.</p></div></div>
+          <div id="spaces"></div>
+          <div class="space-footer"><button class="outline" type="button" id="add"><span data-icon="plus"></span> Agregar espacio</button><span id="space-total"></span></div>
+        </section>
+        <section class="card" aria-labelledby="product-title">
+          <div class="section-head"><span class="step" data-icon="box"></span><div><h2 id="product-title">Información del producto</h2><p>¿Qué información tienes del producto?</p></div></div>
+          <div id="product"></div>
+        </section>
+        <section class="card" aria-labelledby="waste-title">
+          <div class="section-head"><span class="step" data-icon="percent"></span><div><h2 id="waste-title">Merma adicional</h2><p>Selecciona el porcentaje extra que quieres sumar al cálculo.</p></div></div>
+          <div id="waste"></div>
+        </section>
+      </form>
+      <aside aria-labelledby="results-title" class="results">
+        <section class="card results-card">
+          <div class="section-head"><span class="step" data-icon="calculator"></span><div><h2 id="results-title">Resultado del cálculo</h2><p>Material que necesitas comprar</p></div></div>
+          <div id="output"></div>
+          <button type="button" class="copy" id="copy" disabled><span data-icon="copy"></span> Copiar resultado</button>
+          <div id="copy-fallback"></div>
+          <div id="feedback" role="status"></div>
+        </section>
+        <div class="note"><span data-icon="info"></span><p>Los resultados son estimaciones. Verifica las medidas y las condiciones de instalación antes de realizar la compra.</p></div>
+      </aside>
+    </div>
+    <footer>Calculadora de Materiales <span>·</span> Uso interno</footer>
+  </main>
+</body>
+</html>

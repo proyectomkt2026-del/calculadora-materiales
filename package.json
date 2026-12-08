@@ -1,0 +1,8 @@
+{
+  "name": "calculadora-materiales",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/math.test.js"
+  }
+}
