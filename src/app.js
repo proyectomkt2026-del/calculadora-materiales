@@ -26,8 +26,7 @@ function renderSpace(space, index) {
   const dimensions = space.method === 'dimensions';
   const scope = 'space' + space.id;
   const input = (key, title, options) => field(scope, key, title, space[key], options);
-  const areaOptions = [['direct', 'Ingresar m²'], ['dimensions', 'Calcular m² (alto × ancho)']];
-  const modeOptions = area ? areaOptions
+  const modeOptions = area ? [['dimensions', 'Ingresar dimensiones'], ['direct', 'Ingresar m²']]
     : [['direct', 'Ingresar longitud'], ['dimensions', 'Calcular perímetro']];
   const fields = dimensions
     ? input('length', area && !turf ? 'Largo o alto' : 'Largo', { placeholder: 'Ingresa la medida' }) +
@@ -45,14 +44,12 @@ function renderSpace(space, index) {
   return `<article class="space" data-space="${space.id}">
     <div class="space-head"><h3 id="title-${scope}">${area ? 'Espacio' : 'Tramo'} ${index + 1}</h3><output id="net-${scope}"></output>
     <button type="button" class="remove" data-remove="${space.id}" aria-label="Eliminar ${area ? 'espacio' : 'tramo'} ${index + 1}">${icon('trash')}</button></div>
-    ${turf ? '' : `<fieldset class="group"><legend>${area ? 'Superficie del espacio' : 'Longitud del tramo'}</legend>${
-      choices(scope + '-method', modeOptions, space.method)
-    }</fieldset>`}
+    ${turf ? '' : `<div role="group" aria-labelledby="title-${scope}">${choices(scope + '-method', modeOptions, space.method)}</div>`}
     <div class="fields">${input('name', 'Nombre <span class="optional">(opcional)</span>', { text: true, full: true, placeholder: area ? 'Ej. Living' : 'Ej. Pasillo' })}</div>
     <div class="fields ${dimensions ? 'dimensions' : ''}">${fields}</div>
-    <details class="deduction" ${(space.showDeduction ?? area) ? 'open' : ''}><summary>${area ? 'Descontar puertas, ventanas u otras áreas' : 'Descontar puertas, pasos u otros sectores'}</summary>
-    ${area ? `<fieldset class="group"><legend>Superficie a descontar <span class="optional">(opcional)</span></legend>${
-      choices(scope + '-deductionMethod', areaOptions, deductionMethod)
+    <details class="deduction" ${space.showDeduction ? 'open' : ''}><summary>${area ? 'Descontar puertas, ventanas u otras áreas' : 'Descontar puertas, pasos u otros sectores'}</summary>
+    ${area ? `<fieldset class="group"><legend>¿Cómo quieres ingresar el descuento?</legend>${
+      choices(scope + '-deductionMethod', [['direct', 'Ingresar m²'], ['dimensions', 'Calcular alto × ancho']], deductionMethod)
     }</fieldset>` : ''}
     ${deductionFields}
     ${area && deductionMethod === 'dimensions' ? `<output class="deduction-total" id="deduction-net-${scope}"></output>` : ''}
