@@ -10,6 +10,7 @@ const paths = {
   calculator: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h1m6 0h1m-8 4h1m6 0h1"/>',
   area: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 16 8-8m-5 0h5v5"/>',
   line: '<path d="M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4"/>',
+  grass: '<path d="M3 19h18M7 19c0-4-1-7-4-10m9 10c0-6 0-10-3-14m3 14c0-5 2-8 6-12m-1 12c0-3 2-5 4-7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   trash: '<path d="M5 7h14m-2 0-1 13H8L7 7m3 0V4h4v3m-3 4v5m2-5v5"/>'
 };

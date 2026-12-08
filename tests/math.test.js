@@ -73,3 +73,42 @@ test('Aplica merma a piezas antes de convertir a cajas', () => {
   const [p] = result.options;
   equivalent([p.pieces, p.purchase, p.rounding], ['5', '2', '0,75']);
 });
+
+test('Descuento por alto y ancho en cm equivale al mismo descuento en m²', () => {
+  const opening = { deductionMethod: 'dimensions', deductionHeight: '210', deductionWidth: '90', deductionUnit: 'cm' };
+  const dimensions = calc('area', [rect(4, 3, opening)], box(1));
+  const direct = calc('area', [{ ...area(12), deduction: '1,89' }], box(1));
+  equivalent([dimensions.entries[0].value.deduction, dimensions.net, direct.net], ['1,89', '10,11', '10,11']);
+  const incomplete = calc('area', [rect(4, 3, { ...opening, deductionWidth: '' })], box(1));
+  assert.equal(incomplete.entries[0].field, 'deductionWidth');
+  assert.equal(incomplete.options, undefined);
+  const oversized = calc('area', [rect(1, 1, opening)], box(1));
+  assert.match(oversized.entries[0].error, /no puede superar/);
+  const empty = calc('area', [rect(4, 3, { deductionMethod: 'dimensions' })], box(1));
+  equivalent([empty.net], ['12']);
+});
+
+test('Un espacio rectangular totalmente descontado requiere cero piezas', () => {
+  const result = calc('area', [rect(2, 2, { deductionMethod: 'dimensions', deductionHeight: 2, deductionWidth: 2 })],
+    piece(100, { width: 100 }));
+  equivalent([result.net, result.options[0].purchase], ['0', '0']);
+});
+
+test('Pasto de 2 m o 4 m: calcula franjas y compara sentidos sin largo de rollo', () => {
+  const patio = rect(5, 3);
+  const narrow = calc('turf', [patio], { rollWidth: '2', rollDirection: 'compare' });
+  const wide = calc('turf', [patio], { rollWidth: '4', rollDirection: 'compare' });
+  equivalent(narrow.options.map(option => option.purchase), ['10', '9']);
+  equivalent(wide.options.map(option => option.purchase), ['5', '6']);
+  equivalent([wide.options[0].layouts[0].strips, wide.options[0].layouts[0].cut, wide.options[0].acquired], ['1', '5', '20']);
+});
+
+test('Pasto: merma sobre los metros de rollo, aberturas y campos obligatorios', () => {
+  const patio = rect(5, 3, { deductionMethod: 'dimensions', deductionHeight: 1, deductionWidth: 2 });
+  const result = calc('turf', [patio, rect(2, 2)], { rollWidth: '2' }, '5');
+  equivalent([result.net, result.options[0].base, result.options[0].purchase, result.options[0].acquired],
+    ['17', '12', '12,6', '25,2']);
+  assert.match(result.warnings.join(' '), /largo disponible/);
+  assert.equal(calc('turf', [patio], {}).options, undefined);
+  assert.equal(calc('turf', [area(12)], { rollWidth: '2' }).options, undefined);
+});

@@ -21,26 +21,39 @@ document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon
 $('#calculator').addEventListener('submit', event => event.preventDefault());
 
 function renderSpace(space, index) {
-  const area = model.mode === 'area';
+  const area = model.mode !== 'linear';
+  const turf = model.mode === 'turf';
   const dimensions = space.method === 'dimensions';
   const scope = 'space' + space.id;
   const input = (key, title, options) => field(scope, key, title, space[key], options);
   const modeOptions = area ? [['dimensions', 'Ingresar dimensiones'], ['direct', 'Ingresar m²']]
     : [['direct', 'Ingresar longitud'], ['dimensions', 'Calcular perímetro']];
   const fields = dimensions
-    ? input('length', area ? 'Largo o alto' : 'Largo', { placeholder: 'Ingresa la medida' }) +
+    ? input('length', area && !turf ? 'Largo o alto' : 'Largo', { placeholder: 'Ingresa la medida' }) +
       input('width', 'Ancho', { placeholder: 'Ingresa la medida' }) + input('unit', 'Unidad', { options: units })
     : area ? input('area', 'Superficie (m²)', { placeholder: 'Ingresa los m²', full: true })
       : input('length', 'Longitud', { placeholder: 'Ingresa la longitud' }) + input('unit', 'Unidad', { options: units });
+  const deductionMethod = space.deductionMethod || 'direct';
+  const deductionFields = area && deductionMethod === 'dimensions'
+    ? '<div class="fields dimensions">' +
+      input('deductionHeight', 'Alto de la abertura', { placeholder: 'Ingresa el alto' }) +
+      input('deductionWidth', 'Ancho de la abertura', { placeholder: 'Ingresa el ancho' }) +
+      field(scope, 'deductionUnit', 'Unidad de la abertura', space.deductionUnit || 'm', { options: units }) + '</div>'
+    : '<div class="fields">' + input('deduction', area ? 'Superficie a descontar (m²)' : 'Longitud a descontar (' + space.unit + ')',
+      { full: true, placeholder: 'Opcional' }) + '</div>';
   return `<article class="space" data-space="${space.id}">
     <div class="space-head"><h3 id="title-${scope}">${area ? 'Espacio' : 'Tramo'} ${index + 1}</h3><output id="net-${scope}"></output>
     <button type="button" class="remove" data-remove="${space.id}" aria-label="Eliminar ${area ? 'espacio' : 'tramo'} ${index + 1}">${icon('trash')}</button></div>
-    <div role="group" aria-labelledby="title-${scope}">${choices(scope + '-method', modeOptions, space.method)}</div>
+    ${turf ? '' : `<div role="group" aria-labelledby="title-${scope}">${choices(scope + '-method', modeOptions, space.method)}</div>`}
     <div class="fields">${input('name', 'Nombre <span class="optional">(opcional)</span>', { text: true, full: true, placeholder: area ? 'Ej. Living' : 'Ej. Pasillo' })}</div>
     <div class="fields ${dimensions ? 'dimensions' : ''}">${fields}</div>
-    <details class="deduction" ${space.deduction || space.showDeduction ? 'open' : ''}><summary>${area ? 'Descontar puertas, ventanas u otras áreas' : 'Descontar puertas, pasos u otros sectores'}</summary>
-    <div class="fields">${input('deduction', area ? 'Superficie a descontar (m²)' : 'Longitud a descontar (' + space.unit + ')',
-      { full: true, placeholder: 'Opcional' })}</div></details>
+    <details class="deduction" ${space.showDeduction ? 'open' : ''}><summary>${area ? 'Descontar puertas, ventanas u otras áreas' : 'Descontar puertas, pasos u otros sectores'}</summary>
+    ${area ? `<fieldset class="group"><legend>¿Cómo quieres ingresar el descuento?</legend>${
+      choices(scope + '-deductionMethod', [['direct', 'Ingresar m²'], ['dimensions', 'Calcular alto × ancho']], deductionMethod)
+    }</fieldset>` : ''}
+    ${deductionFields}
+    ${area && deductionMethod === 'dimensions' ? `<output class="deduction-total" id="deduction-net-${scope}"></output>` : ''}
+    </details>
     <p id="error-${scope}" class="error" hidden></p>
   </article>`;
 }
@@ -59,6 +72,15 @@ function renderProduct() {
   const product = model.product;
   const input = (key, title, options) => field('product', key, title, product[key], options);
   const group = (key, title, options, hint = '') => `<fieldset class="group"><legend>${title} ${hint}</legend>${choices('product-' + key, options, product[key])}</fieldset>`;
+  $('#product-title + p').hidden = model.mode === 'turf';
+  if (model.mode === 'turf') {
+    $('#product').innerHTML = group('rollWidth', 'Ancho del rollo de pasto', [['2', '2 m de ancho'], ['4', '4 m de ancho']]) +
+      '<p class="section-hint">El largo de cada corte se calcula a partir de las medidas del espacio.</p>' +
+      `<fieldset class="group"><legend>Sentido de las franjas</legend>${choices('product-rollDirection', [
+        ['length', 'A lo largo del espacio'], ['width', 'A lo ancho del espacio'], ['compare', 'Comparar ambos sentidos']
+      ], product.rollDirection || 'length')}</fieldset>`;
+    return;
+  }
   let content = choices('product-method', [['yield', 'Rendimiento por caja'], ['dimensions', 'Dimensiones del producto']], product.method);
   if (product.method === 'yield') {
     content += '<div class="fields">' + input('coverage', 'Rendimiento de una caja (' + (area ? 'm²' : 'ML') + ')',
@@ -88,7 +110,8 @@ function renderWaste() {
 function render() {
   $('#modes').innerHTML = choices('mode', [
     ['area', 'Superficie (m²)', 'Pisos, wall panel, placas UV y cielos', 'area'],
-    ['linear', 'Longitud (ML)', 'Cornisas, guardapolvos y perfiles', 'line']
+    ['linear', 'Longitud (ML)', 'Cornisas, guardapolvos y perfiles', 'line'],
+    ['turf', 'Pasto', 'Rollos de 2 m o 4 m de ancho', 'grass']
   ], model.mode, 'mode-choices') + '<div class="label-text" style="margin-top:8px;margin-bottom:0">' +
     help('metric-area', 'metro cuadrado', 'Mide superficie. Un metro cuadrado equivale a un espacio de un metro de largo por un metro de ancho.') + ' m² ' +
     help('metric-linear', 'metro lineal', 'Mide longitud. Un metro lineal equivale a un metro a lo largo del tramo.') + ' ML</div>';
@@ -99,15 +122,19 @@ function render() {
 }
 
 const amount = (value, unit) => fmt(value) + ' ' + unit;
-const orientationName = orientation => ({ vertical: 'Vertical', horizontal: 'Horizontal' })[orientation] || '';
+const orientationName = orientation => ({ vertical: 'Vertical', horizontal: 'Horizontal', length: 'A lo largo', width: 'A lo ancho' })[orientation] || '';
 const stat = (label, value) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>';
 function updateErrors(result) {
   result.entries.forEach((entry, index) => {
     const space = model.spaces[index];
     const scope = 'space' + space.id;
-    const engaged = Boolean(space.name || space.length || space.width || space.area || space.deduction);
-    $('#title-' + scope).textContent = space.name.trim() || (model.mode === 'area' ? 'Espacio ' : 'Tramo ') + (index + 1);
+    const engaged = Boolean(space.name || space.length || space.width || space.area || space.deduction ||
+      space.deductionHeight || space.deductionWidth);
+    $('#title-' + scope).textContent = space.name.trim() || (model.mode === 'linear' ? 'Tramo ' : 'Espacio ') + (index + 1);
     $('#net-' + scope).textContent = entry.value ? amount(entry.value.net, result.unit) : '';
+    const deductionTotal = $('#deduction-net-' + scope);
+    if (deductionTotal) deductionTotal.textContent = entry.value?.deduction.n
+      ? 'Superficie a descontar: ' + amount(entry.value.deduction, 'm²') : '';
     const message = $('#error-' + scope);
     message.hidden = !engaged || !entry.error;
     message.textContent = entry.error || '';
@@ -134,6 +161,7 @@ function updateErrors(result) {
   });
 }
 function purchaseLabel(result, option) {
+  if (result.turf) return amount(option.purchase, 'ML de pasto');
   const singular = option.purchase.n === 1n;
   return amount(option.purchase, result.boxed ? (singular ? 'caja' : 'cajas') : (singular ? 'unidad' : 'unidades'));
 }
@@ -141,6 +169,19 @@ function operations(result, option) {
   const unit = result.unit;
   const steps = [];
   if (option.orientation) steps.push('Orientación ' + orientationName(option.orientation).toLowerCase() + '.');
+  if (result.turf) {
+    steps.push('Ancho del rollo: ' + amount(result.rollWidth, 'm') + '.');
+    option.layouts.forEach((layout, index) => {
+      const name = result.entries[index].value.name;
+      steps.push(name + ': ' + (layout.strips.n
+        ? amount(layout.across, 'm') + ' ÷ ' + amount(result.rollWidth, 'm') + ', redondeado hacia arriba → ' +
+          fmt(layout.strips) + ' × ' + amount(layout.cut, 'm por franja') + ' = ' + amount(layout.linear, 'ML')
+        : 'superficie neta de 0 m² → 0 ML') + '.');
+    });
+    steps.push(amount(option.base, 'ML') + ' × (1 + ' + fmt(result.percentage) + ' ÷ 100) = ' + purchaseLabel(result, option) + '.');
+    steps.push(amount(option.purchase, 'ML') + ' × ' + amount(result.rollWidth, 'm') + ' = ' + amount(option.acquired, 'm² de pasto') + '.');
+    return steps;
+  }
   if (result.byYield) {
     steps.push(amount(result.required, unit) + ' ÷ ' + fmt(result.coverage) + ' = ' + fmt(option.quotient) + ' cajas antes de redondear.');
   } else {
@@ -178,11 +219,14 @@ function diagrams(result) {
       const layout = option?.layouts?.[index];
       const dimensions = (row.width ? amount(row.width, 'm') + ' × ' : '') + amount(row.length, 'm');
       const orientation = layout?.columns ? ' · ' + orientationName(option.orientation) + ' · ' +
-        amount(layout.columns, 'col.') + ' × ' + amount(layout.lines, 'filas') : '';
+        (result.turf ? fmt(layout.strips) + ' × ' + amount(layout.cut, 'm por franja')
+          : amount(layout.columns, 'col.') + ' × ' + amount(layout.lines, 'filas')) : '';
       return '<figure class="diagram"><canvas width="330" height="48" role="img" aria-label="Esquema de ' +
         escape(row.name) + '" data-diagram="' + index + '" data-option="' + optionIndex + '"></canvas><figcaption>' +
         escape(row.name) + ' · ' + dimensions + orientation + '</figcaption></figure>';
-    })).join('') + '<p class="section-hint">La cuadrícula representa las piezas. Los bordes más oscuros indican posibles recortes cuando la escala permite mostrarlos. En los tramos directos, el tono oscuro señala la proporción descontada.</p></details>';
+    })).join('') + '<p class="section-hint">' + (result.turf
+      ? 'El esquema muestra las franjas estimadas. Las aberturas y la merma adicional se indican en el cálculo.'
+      : 'La cuadrícula representa las piezas. Los bordes más oscuros indican posibles recortes cuando la escala permite mostrarlos. En los tramos directos, el tono oscuro señala la proporción descontada.') + '</p></details>';
 }
 
 function update() {
@@ -211,13 +255,17 @@ function update() {
     const common = '<dl class="stats">' + stat('Espacios ingresados', result.entries.length) +
       stat('Total bruto', amount(result.gross, unit)) + stat('Total neto', amount(result.net, unit)) +
       stat('Merma adicional', fmt(result.percentage) + '%') +
-      (result.byYield ? stat('Material requerido con merma', amount(result.required, unit)) +
+      (result.turf ? stat('Ancho del rollo', amount(result.rollWidth, 'm'))
+        : result.byYield ? stat('Material requerido con merma', amount(result.required, unit)) +
         stat('Rendimiento por caja', amount(result.coverage, unit))
         : stat('Rendimiento teórico por pieza', amount(result.coverage, unit)) +
         (result.boxed ? stat('Unidades por caja', fmt(result.boxSize)) : '')) + '</dl>';
     const metrics = result.options.map(option => '<dl class="stats">' +
       (result.options.length > 1 ? stat('Orientación', orientationName(option.orientation)) : '') +
-      (result.byYield ? '' : stat('Piezas base', fmt(option.base)) + stat('Piezas con merma', fmt(option.pieces)) +
+      (result.turf ? stat('Largo de rollo sin merma', amount(option.base, 'ML')) +
+        option.layouts.map((layout, index) => stat(escape(result.entries[index].value.name),
+          layout.strips.n ? fmt(layout.strips) + ' × ' + amount(layout.cut, 'm por franja') : '0 franjas')).join('')
+        : result.byYield ? '' : stat('Piezas base', fmt(option.base)) + stat('Piezas con merma', fmt(option.pieces)) +
         (result.boxed ? stat('Piezas compradas', fmt(option.boughtPieces)) : '') +
         (option.layouts.some(layout => layout.columns) ? stat('Material de recorte en cuadrícula', amount(option.layoutExcess, unit)) : '')) +
       stat('Material adquirido', amount(option.acquired, unit)) +
@@ -233,7 +281,8 @@ function update() {
     html = title + common + metrics + '<details id="math-steps"><summary>¿Cómo se calculó este resultado?</summary><ol class="operations">' +
       list(steps) + '</ol></details>' + '<ul class="warnings">' + list(result.warnings) + '</ul>';
     copiedText = ['Calculadora de Materiales', '', ...spaceSteps, ...totalSteps,
-      'Rendimiento ' + (result.byYield ? 'por caja: ' : 'por pieza: ') + amount(result.coverage, unit),
+      result.turf ? 'Ancho del rollo: ' + amount(result.rollWidth, 'm')
+        : 'Rendimiento ' + (result.byYield ? 'por caja: ' : 'por pieza: ') + amount(result.coverage, unit),
       'Merma adicional: ' + fmt(result.percentage) + '%', '',
       ...result.options.flatMap(option => operations(result, option)), '', ...result.warnings.map(warning => '• ' + warning)].join('\n');
   }
@@ -269,12 +318,13 @@ $('#calculator').addEventListener('change', event => {
     const alternatives = { ...model.alternatives, [model.mode]: { spaces: model.spaces, product: model.product } };
     model.mode = value;
     model.alternatives = alternatives;
-    model.spaces = other?.spaces ?? [{ ...blankSpace(nextId++), method: value === 'area' ? 'dimensions' : 'direct' }];
+    model.spaces = other?.spaces ?? [{ ...blankSpace(nextId++), method: value === 'linear' ? 'direct' : 'dimensions' }];
     model.product = other?.product ?? { method: 'yield', unit: 'cm', sale: 'unit', orientation: 'vertical', linearMethod: 'global' };
     render();
   } else if (article) {
     const space = model.spaces.find(item => item.id === Number(article.dataset.space));
-    space[target.dataset.field || 'method'] = value;
+    space.showDeduction = article.querySelector('.deduction').open;
+    space[target.dataset.field || name.slice(('space' + space.id + '-').length)] = value;
     renderSpaces();
     update();
   } else if (name === 'wasteChoice') {
@@ -301,7 +351,7 @@ document.addEventListener('click', event => {
 });
 $('#add').addEventListener('click', () => {
   const id = nextId++;
-  model.spaces.push({ ...blankSpace(id), method: model.mode === 'area' ? 'dimensions' : 'direct' });
+  model.spaces.push({ ...blankSpace(id), method: model.mode === 'linear' ? 'direct' : 'dimensions' });
   dirty = true;
   renderSpaces();
   update();

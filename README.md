@@ -61,3 +61,9 @@ El cálculo independiente lineal trata cada registro como un tramo. Si un perím
 - `tests/math.test.js` cubre los siete casos solicitados y validaciones adicionales.
 
 Con Node.js 20 o superior, ejecuta `npm test`. La aplicación y sus pruebas funcionan sin instalar dependencias.
+
+## Pasto en rollo y aberturas
+
+En la modalidad **Pasto**, el ancho del rollo se selecciona entre 2 m y 4 m. Para cada espacio y sentido, las franjas son el techo del ancho transversal del espacio dividido por el ancho del rollo. El largo de cada corte es la dimensión paralela a la franja. La cantidad de rollo necesaria en metros lineales es la suma de los largos de todas las franjas, multiplicada por el factor de merma. Los m² de pasto equivalen a los metros lineales estimados por el ancho del rollo. Confirma el largo disponible, el sentido de la fibra y el formato de venta con el proveedor.
+
+Para descontar una abertura, ingresa su área en m² o su alto y ancho en metros o centímetros. El área descontada es el producto de ambas dimensiones convertidas a metros. Para cuadrículas y pasto, las aberturas parciales reducen los m² netos y se conservan las piezas o franjas del rectángulo completo. Un espacio completamente descontado aporta cero piezas o franjas.

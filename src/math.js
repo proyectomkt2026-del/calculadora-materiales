@@ -47,7 +47,8 @@ function read(raw, label, { optional = false, allowZero = false, integer = false
 
 export function measure(space, mode, index = 0) {
   const name = space.name?.trim() || (mode === 'area' ? 'Espacio ' : 'Tramo ') + (index + 1);
-  const unit = mode === 'area' ? 'm²' : 'ML';
+  const area = mode !== 'linear';
+  const unit = area ? 'm²' : 'ML';
   const input = (field, label, options) => {
     try { return read(space[field], label, options); }
     catch (error) { error.field = field; throw error; }
@@ -56,29 +57,76 @@ export function measure(space, mode, index = 0) {
   const length = space.method === 'dimensions' || mode === 'linear'
     ? input('length', space.method === 'dimensions' ? 'el largo o alto' : 'la longitud').div(factor) : null;
   const width = space.method === 'dimensions' ? input('width', 'el ancho').div(factor) : null;
-  const gross = width ? (mode === 'area' ? length.mul(width) : length.add(width).mul(two))
+  const gross = width ? (area ? length.mul(width) : length.add(width).mul(two))
     : length ?? input('area', 'la superficie en m²');
-  let deduction = input('deduction', mode === 'area' ? 'la superficie a descontar' : 'la longitud a descontar',
-    { optional: true, allowZero: true });
-  if (mode === 'linear') deduction = deduction.div(factor);
+  let deduction;
+  let deductionFormula = '';
+  let deductionField = 'deduction';
+  if (area && space.deductionMethod === 'dimensions') {
+    deduction = zero;
+    deductionField = 'deductionWidth';
+    if (space.deductionHeight?.toString().trim() || space.deductionWidth?.toString().trim()) {
+      const divisor = space.deductionUnit === 'cm' ? hundred : one;
+      const height = input('deductionHeight', 'el alto de la abertura').div(divisor);
+      const openingWidth = input('deductionWidth', 'el ancho de la abertura').div(divisor);
+      deduction = height.mul(openingWidth);
+      deductionFormula = ' (' + fmt(height) + ' m × ' + fmt(openingWidth) + ' m)';
+    }
+  } else {
+    deduction = input('deduction', area ? 'la superficie a descontar' : 'la longitud a descontar',
+      { optional: true, allowZero: true });
+    if (!area) deduction = deduction.div(factor);
+  }
   const net = gross.sub(deduction);
   if (net.n < 0n) {
-    throw Object.assign(Error('El descuento no puede superar ' + (mode === 'area' ? 'la superficie' :
-      'la longitud') + ' bruta (' + fmt(gross) + ' ' + unit + ').'), { field: 'deduction' });
+    throw Object.assign(Error('El descuento no puede superar ' + (area ? 'la superficie' :
+      'la longitud') + ' bruta (' + fmt(gross) + ' ' + unit + ').'), { field: deductionField });
   }
-  const operation = width ? (mode === 'area' ? fmt(length) + ' × ' + fmt(width)
+  const operation = width ? (area ? fmt(length) + ' × ' + fmt(width)
     : '(' + fmt(length) + ' + ' + fmt(width) + ') × 2') + ' = ' + fmt(gross) : fmt(gross);
   return { name, length, width, gross, deduction, net, detail: operation + ' ' + unit +
-    (deduction.n ? ' − ' + fmt(deduction) + ' ' + unit + ' = ' + fmt(net) + ' ' + unit : '') };
+    (deduction.n ? ' − ' + fmt(deduction) + ' ' + unit + deductionFormula + ' = ' + fmt(net) + ' ' + unit : '') };
+}
+
+function calculateTurf(result, rows, product, factor) {
+  const { rollWidth, rollDirection } = product;
+  if (!['2', '4'].includes(rollWidth)) result.errors.rollWidth = 'Selecciona un ancho de rollo de 2 m o 4 m.';
+  if (rows.some(row => !row.width)) result.errors.spaces = 'Ingresa el largo y el ancho de cada espacio para calcular las franjas de pasto.';
+  if (Object.keys(result.errors).length) return;
+
+  const width = new Decimal(BigInt(rollWidth));
+  const directions = rollDirection === 'compare' ? ['length', 'width'] : [rollDirection === 'width' ? 'width' : 'length'];
+  result.rollWidth = width;
+  result.warnings.push('Estimación por franjas completas, sin reutilizar recortes entre espacios. Confirma el sentido de la fibra, el largo disponible y la forma de venta antes de comprar.');
+  if (rows.some(row => row.net.n && row.deduction.n))
+    result.warnings.push('Las aberturas parciales reducen el área neta. La estimación conserva las franjas completas porque importa la ubicación de cada abertura.');
+  result.options = directions.map(orientation => {
+    const alongWidth = orientation === 'width';
+    const layouts = rows.map(row => {
+      const cut = alongWidth ? row.width : row.length;
+      const across = alongWidth ? row.length : row.width;
+      const strips = row.net.n ? across.div(width).ceil() : zero;
+      return { cut, across, strips, linear: strips.mul(cut),
+        columns: strips.n ? (alongWidth ? one : strips) : null,
+        lines: alongWidth ? strips : one,
+        pieceWidth: alongWidth ? cut : width,
+        pieceLength: alongWidth ? width : cut };
+    });
+    const base = sum(layouts.map(layout => layout.linear));
+    const purchase = base.mul(factor);
+    const acquired = purchase.mul(width);
+    return { orientation, layouts, base, purchase, acquired, surplus: acquired.sub(result.net) };
+  });
 }
 
 export function calculate({ mode, spaces, product, waste }) {
-  const unit = mode === 'area' ? 'm²' : 'ML';
+  const unit = mode === 'linear' ? 'ML' : 'm²';
+  const turf = mode === 'turf';
   const entries = spaces.map((space, index) => {
-    try { return { value: measure(space, mode, index) }; }
+    try { return { value: measure(space, turf ? 'area' : mode, index) }; }
     catch (error) { return { error: error.message, field: error.field }; }
   });
-  const result = { entries, unit, warnings: [], errors: {} };
+  const result = { entries, unit, turf, warnings: [], errors: {} };
   if (entries.some(entry => entry.error) || !entries.length)
     result.errors.spaces = 'Completa las medidas de todos los espacios.';
   else {
@@ -91,6 +139,11 @@ export function calculate({ mode, spaces, product, waste }) {
   };
   const percentage = validate('waste', () => read(waste, 'el porcentaje de merma', { allowZero: true }));
   const factor = percentage?.div(hundred).add(one);
+  if (turf) {
+    result.percentage = percentage;
+    calculateTurf(result, entries.flatMap(entry => entry.value ? [entry.value] : []), product, factor);
+    return result;
+  }
   const byYield = product.method === 'yield';
   const boxed = byYield || product.sale === 'box';
   const conversion = product.unit === 'cm' ? hundred : one;
@@ -126,14 +179,14 @@ export function calculate({ mode, spaces, product, waste }) {
   if (mode === 'area') {
     if (rows.some(row => row.width)) result.warnings.push('La cuadrícula es una estimación conservadora sin reutilización de recortes.');
     if (rows.some(row => !row.width)) result.warnings.push('Los espacios ingresados solo en m² se estiman por superficie. La distribución física no está comprobada.');
-    if (rows.some(row => row.width && row.deduction.n)) result.warnings.push('Las aberturas reducen la superficie neta. La cuadrícula conserva las piezas del rectángulo completo porque la posición de las aberturas afecta los cortes.');
+    if (rows.some(row => row.width && row.net.n && row.deduction.n)) result.warnings.push('Las aberturas reducen la superficie neta. La cuadrícula conserva las piezas del rectángulo completo porque la posición de las aberturas afecta los cortes.');
     if (orientations.length === 2) result.warnings.push('Confirma qué orientaciones admite el producto antes de elegir una alternativa.');
   }
   result.options = orientations.map(orientation => {
     const pieceWidth = orientation === 'horizontal' ? length : width;
     const pieceLength = orientation === 'horizontal' ? width : length;
     const layouts = rows.map(row => {
-      if (mode === 'area' && row.width) {
+      if (mode === 'area' && row.width && row.net.n) {
         const columns = row.width.div(pieceWidth).ceil();
         const lines = row.length.div(pieceLength).ceil();
         return { columns, lines, pieceWidth, pieceLength, count: columns.mul(lines) };

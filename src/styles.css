@@ -45,6 +45,7 @@ h2 { font-size: 18px; line-height: 1.25; margin: 0; letter-spacing: -.025em; }
 .option { position: relative; display: flex; align-items: center; gap: 8px; padding: 11px 12px; min-height: 44px; color: var(--text); border: 1px solid var(--border); border-radius: 9px; background: var(--white); font-size: 13px; font-weight: 650; cursor: pointer; }
 .option:has(input:checked) { color: var(--wood-dark); background: var(--tint); border-color: #ab846a; }
 .option input { accent-color: var(--wood); width: 15px; height: 15px; margin: 0; flex: none; }
+.mode-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mode-choices .option { min-height: 82px; padding: 12px; align-items: flex-start; }
 .option-text { flex: 1; min-width: 0; }
 .option-text small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; margin-top: 4px; line-height: 1.4; }
@@ -52,6 +53,7 @@ h2 { font-size: 18px; line-height: 1.25; margin: 0; letter-spacing: -.025em; }
 .mode-choices .option > .icon { width: 19px; height: 19px; color: var(--wood); }
 .space { padding: 14px; background: var(--soft); border: 1px solid var(--border); border-radius: 11px; }
 .space + .space { margin-top: 10px; }
+.deduction-total:not(:empty) { display: block; margin-top: 8px; color: var(--wood-dark); font-size: 13px; font-weight: 650; }
 .space-head, .space-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .space-head { margin-bottom: 12px; min-height: 26px; }
 .space-head h3 { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
@@ -127,6 +129,8 @@ footer span { padding-inline: 4px; }
   .card { padding: 14px; }
   .space { padding: 9px; }
   .mode-choices .option { flex-wrap: wrap; min-height: 94px; }
+  .mode-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mode-choices .option:last-child { grid-column: 1 / -1; min-height: 70px; }
   .mode-choices .option-text { order: 4; flex-basis: 100%; }
   .fields.dimensions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields.dimensions > :last-child { grid-column: 1 / -1; }
