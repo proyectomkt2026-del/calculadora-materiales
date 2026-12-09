@@ -97,6 +97,14 @@ function renderProduct() {
       help('sale', 'formato de comercialización', 'Indica si puedes comprar piezas sueltas o tienes que comprar cajas completas.'));
     if (product.sale === 'box') content += '<div class="fields">' + input('boxSize', 'Unidades por caja',
       { full: true, placeholder: 'Ingresa la cantidad de piezas' }) + '</div>';
+    if (area && product.sale === 'box') {
+      content += `<div id="opening-method" hidden><fieldset class="group">
+        <legend>¿Cómo calcular las cajas con puertas o ventanas?</legend>
+        ${choices('product-openingMethod', [['grid', 'Cuadrícula completa'], ['net', 'Estimar con los m² netos']],
+          product.openingMethod || 'grid')}
+        <p class="section-hint">La estimación por m² netos resta las aberturas. Revisa los cortes antes de usarla para la venta.</p>
+      </fieldset></div>`;
+    }
   }
   $('#product').innerHTML = content;
 }
@@ -184,6 +192,8 @@ function operations(result, option) {
   }
   if (result.byYield) {
     steps.push(amount(result.required, unit) + ' ÷ ' + fmt(result.coverage) + ' = ' + fmt(option.quotient) + ' cajas antes de redondear.');
+    if (result.boxesBeforeDeduction) steps.push('Sin descontar aberturas o sectores, la compra habría sido de ' +
+      fmt(result.boxesBeforeDeduction) + (result.boxesBeforeDeduction.n === 1n ? ' caja.' : ' cajas.'));
   } else {
     const piece = result.width ? amount(result.width, 'm') + ' × ' + amount(result.length, 'm') + ' = ' : '';
     steps.push('Rendimiento teórico por pieza: ' + piece + amount(result.coverage, unit) + '.');
@@ -194,7 +204,8 @@ function operations(result, option) {
       if (layout.columns) steps.push(row.name + ': ' + fmt(row.width) + ' ÷ ' + fmt(layout.pieceWidth) + ' → ' +
         amount(layout.columns, 'col.') + '; ' + fmt(row.length) + ' ÷ ' + fmt(layout.pieceLength) + ' → ' +
         amount(layout.lines, 'filas') + '. ' + fmt(layout.columns) + ' × ' + fmt(layout.lines) + ' = ' + amount(layout.count, 'piezas') + '.');
-      else steps.push(row.name + ': ' + amount(row.net, unit) + ' ÷ ' + amount(result.coverage, unit) + ' = ' +
+      else steps.push(row.name + ': ' + (result.estimateNetBoxes && row.width && row.deduction.n ? 'estimación por superficie neta. ' : '') +
+        amount(row.net, unit) + ' ÷ ' + amount(result.coverage, unit) + ' = ' +
         fmt(layout.quotient) + ' → ' + amount(layout.count, 'piezas') + '.');
     });
     steps.push(fmt(option.base) + ' × (1 + ' + fmt(result.percentage) + ' ÷ 100) = ' + fmt(option.withWaste) +
@@ -232,6 +243,8 @@ function diagrams(result) {
 function update() {
   const result = calculate({ ...model, waste: model.wasteChoice === 'custom' ? model.customWaste : model.wasteChoice });
   current = result;
+  const openingMethod = $('#opening-method');
+  if (openingMethod) openingMethod.hidden = !result.canEstimateNetBoxes;
   updateErrors(result);
   const unit = result.unit;
   $('#copy').disabled = !result.options;
@@ -250,14 +263,17 @@ function update() {
       stat('Total neto', amount(result.net, unit)) + '</dl>';
   } else {
     const title = result.options.map(option => '<div class="purchase"><strong>' + purchaseLabel(result, option) +
-      '</strong><span>' + (option.orientation ? 'Instalación ' + orientationName(option.orientation).toLowerCase() : 'Compra estimada') +
+      '</strong><span>' + (result.estimateNetBoxes ? 'Estimación con descuento de aberturas' +
+        (result.options.length > 1 ? ' · ' + orientationName(option.orientation) : '')
+        : option.orientation ? 'Instalación ' + orientationName(option.orientation).toLowerCase() : 'Compra estimada') +
       '</span></div>').join('');
     const common = '<dl class="stats">' + stat('Espacios ingresados', result.entries.length) +
       stat('Total bruto', amount(result.gross, unit)) + stat('Total neto', amount(result.net, unit)) +
       stat('Merma adicional', fmt(result.percentage) + '%') +
       (result.turf ? stat('Ancho del rollo', amount(result.rollWidth, 'm'))
         : result.byYield ? stat('Material requerido con merma', amount(result.required, unit)) +
-        stat('Rendimiento por caja', amount(result.coverage, unit))
+        stat('Rendimiento por caja', amount(result.coverage, unit)) +
+        (result.boxesBeforeDeduction ? stat('Cajas sin el descuento', fmt(result.boxesBeforeDeduction)) : '')
         : stat('Rendimiento teórico por pieza', amount(result.coverage, unit)) +
         (result.boxed ? stat('Unidades por caja', fmt(result.boxSize)) : '')) + '</dl>';
     const metrics = result.options.map(option => '<dl class="stats">' +

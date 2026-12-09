@@ -112,3 +112,27 @@ test('Pasto: merma sobre los metros de rollo, aberturas y campos obligatorios', 
   assert.equal(calc('turf', [patio], {}).options, undefined);
   assert.equal(calc('turf', [area(12)], { rollWidth: '2' }).options, undefined);
 });
+
+test('Cajas por rendimiento usan el área neta y explican si el descuento no cambia la compra', () => {
+  const reduced = calc('area', [rect(4, 3, { deduction: '2,1' })], box(2));
+  equivalent([reduced.net, reduced.boxesBeforeDeduction, reduced.options[0].purchase], ['9,9', '6', '5']);
+  const unchanged = calc('area', [rect(4, 3, { deduction: '1,9' })], box(2));
+  equivalent([unchanged.net, unchanged.boxesBeforeDeduction, unchanged.options[0].purchase], ['10,1', '6', '6']);
+  assert.ok(unchanged.warnings.some(warning => warning.includes('al redondear a cajas completas')));
+});
+
+test('Las cajas por dimensiones tienen una estimación opcional por m² netos en espacios con aberturas', () => {
+  const spaces = [rect(4, 3, { deductionMethod: 'dimensions', deductionHeight: '2', deductionWidth: '1,5' }), rect('1,1', '1,1')];
+  const product = piece(100, { width: 100, sale: 'box', boxSize: 5 });
+  const grid = calc('area', spaces, product);
+  const net = calc('area', spaces, { ...product, openingMethod: 'net' });
+  assert.equal(grid.canEstimateNetBoxes, true);
+  equivalent([grid.options[0].purchase, net.options[0].purchase, net.net], ['4', '3', '10,21']);
+  equivalent(net.options[0].layouts.map(layout => layout.count), ['9', '4']);
+  assert.equal(net.options[0].layouts[0].columns, undefined);
+  assert.ok(net.options[0].layouts[1].columns);
+  assert.match(net.warnings.join(' '), /posición de las aberturas/);
+  const units = calc('area', spaces, { ...product, sale: 'unit', openingMethod: 'net' });
+  assert.equal(units.canEstimateNetBoxes, false);
+  equivalent([units.options[0].purchase], ['16']);
+});

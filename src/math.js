@@ -156,6 +156,9 @@ export function calculate({ mode, spaces, product, waste }) {
   const coverage = byYield ? validate('coverage', () => read(product.coverage, 'el rendimiento por caja'))
     : mode === 'area' ? length && width && length.mul(width) : length;
   Object.assign(result, { boxed, byYield, coverage, percentage, boxSize, length, width });
+  result.canEstimateNetBoxes = mode === 'area' && boxed && !byYield &&
+    entries.some(({ value }) => value?.width && value.net.n && value.deduction.n);
+  result.estimateNetBoxes = result.canEstimateNetBoxes && product.openingMethod === 'net';
   if (mode === 'area') result.warnings.push('Para rollos de ancho fijo, como algunos pastos sintéticos, revisa el ancho del rollo y la distribución de cortes antes de comprar.');
   if (Object.keys(result.errors).length) return result;
 
@@ -165,6 +168,11 @@ export function calculate({ mode, spaces, product, waste }) {
     const quotient = result.required.div(coverage);
     const purchase = quotient.ceil();
     const acquired = purchase.mul(coverage);
+    if (result.gross.n !== result.net.n || result.gross.d !== result.net.d) {
+      result.boxesBeforeDeduction = result.gross.mul(factor).div(coverage).ceil();
+      if (result.boxesBeforeDeduction.n === purchase.n)
+        result.warnings.push('El descuento reduce el material requerido, pero la cantidad de cajas se mantiene al redondear a cajas completas.');
+    }
     result.options = [{ purchase, acquired, quotient, rounding: acquired.sub(result.required),
       surplus: acquired.sub(result.net) }];
     return result;
@@ -179,14 +187,18 @@ export function calculate({ mode, spaces, product, waste }) {
   if (mode === 'area') {
     if (rows.some(row => row.width)) result.warnings.push('La cuadrícula es una estimación conservadora sin reutilización de recortes.');
     if (rows.some(row => !row.width)) result.warnings.push('Los espacios ingresados solo en m² se estiman por superficie. La distribución física no está comprobada.');
-    if (rows.some(row => row.width && row.net.n && row.deduction.n)) result.warnings.push('Las aberturas reducen la superficie neta. La cuadrícula conserva las piezas del rectángulo completo porque la posición de las aberturas afecta los cortes.');
+    if (result.estimateNetBoxes) result.warnings.push('Las cajas para espacios con aberturas se estiman usando sus m² netos. Verifica la posición de las aberturas y el despiece antes de vender.');
+    else if (rows.some(row => row.width && row.net.n && row.deduction.n)) result.warnings.push(result.canEstimateNetBoxes
+      ? 'La cuadrícula conserva las piezas del rectángulo completo. En Información del producto puedes elegir una estimación de cajas por m² netos.'
+      : 'Las aberturas reducen la superficie neta. La cuadrícula conserva las piezas del rectángulo completo porque la posición de las aberturas afecta los cortes.');
     if (orientations.length === 2) result.warnings.push('Confirma qué orientaciones admite el producto antes de elegir una alternativa.');
   }
   result.options = orientations.map(orientation => {
     const pieceWidth = orientation === 'horizontal' ? length : width;
     const pieceLength = orientation === 'horizontal' ? width : length;
     const layouts = rows.map(row => {
-      if (mode === 'area' && row.width && row.net.n) {
+      const useNet = result.estimateNetBoxes && Boolean(row.deduction.n);
+      if (mode === 'area' && row.width && row.net.n && !useNet) {
         const columns = row.width.div(pieceWidth).ceil();
         const lines = row.length.div(pieceLength).ceil();
         return { columns, lines, pieceWidth, pieceLength, count: columns.mul(lines) };
