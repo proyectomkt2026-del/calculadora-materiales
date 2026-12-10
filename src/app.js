@@ -10,11 +10,12 @@ const list = lines => lines.map(line => '<li>' + escape(line) + '</li>').join(''
 const accessoryNames = {
   foam: 'Espuma niveladora', skirting: 'Guardapolvo', transition: 'Perfiles de transición',
   joists: 'Listones', clips: 'Clips', finishing: 'Terminaciones', corners: 'Esquineros',
-  posts: 'Postes', tape: 'Cinta de unión'
+  posts: 'Postes', tape: 'Cinta de unión', joining: 'Perfiles de unión',
+  starter: 'Perfiles de inicio', end: 'Perfiles de término'
 };
 const accessoryTypes = {
   floor: ['foam', 'skirting', 'transition'], deck: ['joists', 'clips'],
-  panel: ['finishing', 'corners'], ceramic: ['corners'], fence: ['posts'], turf: ['tape']
+  panel: ['joining', 'finishing', 'starter', 'end', 'corners'], ceramic: ['corners'], fence: ['posts'], turf: ['tape']
 };
 const automatic = ['joists', 'posts', 'tape'];
 let items;
@@ -24,6 +25,7 @@ let dirty;
 let copiedText = '';
 const item = () => items[active];
 const profile = () => types[item().type];
+const itemName = data => data.title?.trim() || types[data.type]?.name || 'Producto';
 
 function blankSpace(type) {
   return { id: nextSpace++, unit: 'm', deductionUnit: 'm', name: '',
@@ -76,6 +78,13 @@ function renderSpace(space, index) {
     ? sectionFields(input('deduction', linear ? 'Longitud a descontar (' + space.unit + ')' : 'Superficie a descontar (m²)', { full: true, placeholder: 'Opcional' }))
     : '<div class="fields dimensions">' + input('deductionHeight', 'Alto de la abertura') +
       input('deductionWidth', 'Ancho de la abertura') + input('deductionUnit', 'Unidad de la abertura', { options: units }) + '</div>';
+  const openings = !linear ? (space.extraOpenings ?? []).map((opening, i) =>
+    `<div class="space extra-opening"><div class="space-head"><h3>Abertura adicional ${i + 1}</h3>
+      <button type="button" class="remove" data-remove-opening="${i}" aria-label="Eliminar abertura adicional ${i + 1}">${icon('trash')}</button></div>
+      <div class="fields dimensions">${field(scope, 'opening-' + i + '-height', 'Alto', opening.height)}
+      ${field(scope, 'opening-' + i + '-width', 'Ancho', opening.width)}
+      ${field(scope, 'opening-' + i + '-unit', 'Unidad', opening.unit, { options: units })}</div>
+    </div>`).join('') : '';
   return `<article class="space" data-space="${space.id}">
     <div class="space-head"><h3>${linear ? 'Tramo' : divider ? 'Vano' : 'Espacio'} ${index + 1}</h3><output id="net-${scope}"></output>
       <button type="button" class="remove" data-remove-space="${space.id}" aria-label="Eliminar espacio ${index + 1}">${icon('trash')}</button></div>
@@ -85,8 +94,13 @@ function renderSpace(space, index) {
     ${divider || type === 'fence' ? '' : `<details data-opening ${space.showDeduction ? 'open' : ''}>
       <summary>${linear ? 'Descontar puertas, pasos u otros sectores' : 'Descontar puertas, ventanas u otras áreas'}</summary>
       ${linear ? '' : group(scope + '-deductionMethod', 'Forma de ingreso del descuento',
-        [['direct', 'Ingresar m²'], ['dimensions', 'Calcular alto × ancho']], deductionMethod)}
-      ${deductionFields}<output class="deduction-total" id="deduction-net-${scope}"></output>
+        [['direct', 'Ingresar m²'], ['dimensions', 'Calcular alto × ancho'],
+          ...(type === 'panel' && rect ? [['corner', 'Banqueta en esquina inferior derecha']] : [])], deductionMethod)}
+      ${deductionFields}${openings}
+      ${linear ? '' : '<button type="button" class="outline add-opening" data-add-opening>+ Agregar otra abertura</button>'}
+      ${type === 'panel' && rect ? sectionFields(input('baseHeight', 'Alto del zócalo en toda la base (' + space.unit + ')',
+        { full: true, placeholder: 'Opcional' })) : ''}
+      <output class="deduction-total" id="deduction-net-${scope}"></output>
     </details>`}
     <p id="error-${scope}" class="error" hidden></p>
   </article>`;
@@ -130,9 +144,9 @@ function renderProduct() {
   if (fixedGrid) html += sectionFields(input('spacing', type === 'deck' ? 'Separación entre listones' : 'Separación entre postes') +
     select('spacingUnit', 'Unidad de la separación', units));
   if (type === 'panel' && !byYield) html += radio('orientation', 'Orientación', [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['compare', 'Comparar ambas']]);
-  if (type === 'panel' && !byYield && p.sale === 'box') html += '<div id="opening-method" hidden>' +
-    group('product-openingMethod', 'Cajas para espacios con aberturas',
-      [['grid', 'Cuadrícula completa'], ['net', 'Estimar con m² netos']], p.openingMethod || 'grid') + '</div>';
+  if (type === 'panel' && !byYield) html += '<div id="opening-method" hidden>' +
+    group('product-openingMethod', 'Forma de calcular los paneles',
+      [['grid', 'Cuadrícula completa'], ['net', 'Estimar por m² netos totales']], p.openingMethod || 'grid') + '</div>';
   if (linear) html += radio('linearMethod', 'Método de cálculo', [['global', 'Global'], ['independent', 'Por tramo independiente']]) +
     sectionFields(input('cornerCount', 'Cantidad de esquinas (opcional)'));
   $('#product').innerHTML = html;
@@ -148,7 +162,12 @@ function renderAccessories() {
       input('skirtingPiece', 'Largo del guardapolvo') + pieceUnit('skirtingUnit'),
     transition: () => input('doors', 'Cantidad de puertas', { full: true }),
     clips: () => input('clipsRate', 'Clips por m²', { full: true }),
-    finishing: () => input('finishingLength', 'Metros lineales de terminaciones') + input('finishingPiece', 'Largo de la terminación') + pieceUnit('finishingUnit'),
+    joining: () => input('joiningLength', 'Metros lineales de juntas entre placas', { placeholder: 'Automático en cuadrícula vertical de una fila' }) + input('joiningPiece', 'Largo de la tira') + pieceUnit('joiningUnit'),
+    starter: () => input('starterLength', 'Metros lineales de inicio', { placeholder: 'Ancho total de los muros' }) +
+      input('starterPiece', 'Largo de la tira') + pieceUnit('starterUnit'),
+    end: () => input('endLength', 'Metros lineales de término', { placeholder: 'Ancho total de los muros' }) +
+      input('endPiece', 'Largo de la tira') + pieceUnit('endUnit'),
+    finishing: () => input('finishingLength', 'Metros lineales de terminaciones', { placeholder: 'Automático si se conoce el contorno' }) + input('finishingPiece', 'Largo de la terminación') + pieceUnit('finishingUnit'),
     corners: () => input('cornersLength', 'Metros lineales de esquinas') + input('cornersPiece', 'Largo del esquinero') + pieceUnit('cornersUnit')
   };
   $('#accessory-card').hidden = !ids.length;
@@ -178,10 +197,12 @@ function render() {
   const labels = [['', 'Selecciona un tipo de producto'], ...Object.entries(types).map(([key, value]) => [key, value.name])];
   $('#quote-items').innerHTML = '<div class="quote-tabs">' + items.map((entry, index) =>
     `<button type="button" class="outline quote-tab" data-item="${index}" aria-pressed="${index === active}">
-      ${index + 1}. ${types[entry.type]?.name || 'Producto'}</button>`).join('') +
+      ${index + 1}. ${escape(itemName(entry))}</button>`).join('') +
     '</div><button type="button" class="outline" data-add-item>+ Agregar producto</button>' +
     (items.length > 1 ? '<button type="button" class="quiet" data-remove-item>Quitar este producto</button>' : '');
-  $('#modes').innerHTML = sectionFields(field('quote', 'type', 'Tipo de producto (obligatorio)', data.type, { options: labels, full: true }));
+  $('#modes').innerHTML = sectionFields(field('quote', 'type', 'Tipo de producto (obligatorio)', data.type, { options: labels, full: true }) + (data.type
+    ? field('quote', 'title', 'Nombre del producto o zona (opcional)', data.title,
+      { full: true, text: true, placeholder: 'Ej. Placa UV · Zona de ducha' }) : ''));
   $('#quote-type').required = true;
   ['space-card', 'product-card', 'waste-card', 'price-card'].forEach(id => { $('#' + id).hidden = !data.type; });
   $('#accessory-card').hidden = true;
@@ -284,7 +305,7 @@ function quoteText(results, chosen, total) {
   results.forEach((result, index) => {
     const option = chosen[index];
     if (!option) return;
-    lines.push('', types[result.type].name + (optionName(option) ? ' · ' + optionName(option) : ''),
+    lines.push('', itemName(items[index]) + (optionName(option) ? ' · ' + optionName(option) : ''),
       ...result.entries.map(({ value }) => value.name + ': ' + value.detail), saleText(option));
     if (option.direction) lines.push('Rollo de 4 m: ' + amount(option.ml4, 'ML') + ' · Rollo de 2 m: ' + amount(option.ml2, 'ML'));
     option.accessories.forEach(accessory => lines.push(accessory.name + ': ' + amount(accessory.quantity, accessory.unit)));
@@ -296,20 +317,24 @@ function quoteText(results, chosen, total) {
 }
 
 function update() {
+  $('#quote-items').querySelectorAll('[data-item]').forEach(button => {
+    const index = Number(button.dataset.item);
+    button.textContent = (index + 1) + '. ' + itemName(items[index]);
+  });
   const results = items.map(calculateProduct);
   const chosen = results.map((result, index) => selected(result, items[index]));
   const result = results[active];
   const option = chosen[active];
   if (item().type) spaceFeedback(result);
   const openingMethod = $('#opening-method');
-  if (openingMethod) openingMethod.hidden = !result.entries.some(({ value }) => value?.width && value.net.n && value.deduction.n);
+  if (openingMethod) openingMethod.hidden = !result.entries.some(({ value }) => value?.width && value.net.n && value.partialDeduction.n);
   const total = quoteTotal(chosen);
   const open = ['math-steps', 'alternatives', 'schemes'].filter(id => $('#' + id)?.open);
   const alternativeFocused = document.activeElement?.id === 'alternative';
   const output = option ? renderOption(result, option) : '<div class="empty"><h3>' + (item().type ? 'Completa los datos' : 'Selecciona un producto') +
     '</h3><p>' + escape(result.errors.join(' ') || 'Elige un tipo de producto para empezar la cotización.') + '</p></div>';
   const quoteOverview = items.length > 1 ? '<dl class="stats quote-summary">' + items.map((entry, index) =>
-    stat((index + 1) + '. ' + (types[entry.type]?.name || 'Producto'), chosen[index]
+    stat((index + 1) + '. ' + itemName(entry), chosen[index]
       ? amount(chosen[index].purchase, chosen[index].unit) + (chosen[index].total ? ' · ' + priceText(chosen[index]) : '')
       : 'Por completar')).join('') + '</dl>' : '';
   $('#output').innerHTML = output + quoteOverview + (total.total
@@ -338,12 +363,22 @@ function changeProductType(type) {
   render();
   $('#quote-type').focus();
 }
+function setSpaceField(article, key, value) {
+  const space = item().spaces.find(entry => entry.id === Number(article.dataset.space));
+  const extra = /^opening-(\d+)-(height|width|unit)$/.exec(key);
+  if (extra) space.extraOpenings[Number(extra[1])][extra[2]] = value;
+  else {
+    space[key] = value;
+    if (key === 'method' && value === 'direct' && space.deductionMethod === 'corner') space.deductionMethod = 'dimensions';
+  }
+}
 $('#calculator').addEventListener('input', event => {
   const target = event.target;
   const key = target.dataset.field;
   if (!key || target.type !== 'text') return;
   const scope = target.closest('[data-space]');
-  if (scope) item().spaces.find(space => space.id === Number(scope.dataset.space))[key] = target.value;
+  if (scope) setSpaceField(scope, key, target.value);
+  else if (key === 'title') item().title = target.value;
   else if (key === 'waste') {
     item().waste = target.value;
     item().customWaste = true;
@@ -370,7 +405,7 @@ $('#calculator').addEventListener('change', event => {
   const article = target.closest('[data-space]');
   if (article) {
     const space = item().spaces.find(entry => entry.id === Number(article.dataset.space));
-    space[target.dataset.field || name.slice(('space' + space.id + '-').length)] = value;
+    setSpaceField(article, target.dataset.field || name.slice(('space' + space.id + '-').length), value);
   } else if (target.dataset.accessory) item().product.accessories[target.dataset.accessory] = target.checked;
   else {
     const key = target.dataset.field || name.slice('product-'.length);
@@ -394,6 +429,18 @@ $('#output').addEventListener('change', event => {
 $('#calculator').addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if ('addOpening' in button.dataset || 'removeOpening' in button.dataset) {
+    rememberDisclosures();
+    const space = item().spaces.find(entry => entry.id === Number(button.closest('[data-space]').dataset.space));
+    space.extraOpenings ??= [];
+    if ('addOpening' in button.dataset) space.extraOpenings.push({ unit: 'm' });
+    else space.extraOpenings.splice(Number(button.dataset.removeOpening), 1);
+    dirty = true;
+    render();
+    if ('addOpening' in button.dataset) $('#space' + space.id + '-opening-' + (space.extraOpenings.length - 1) + '-height').focus();
+    else $('#spaces [data-space="' + space.id + '"] [data-add-opening]').focus();
+    return;
+  }
   const { item: index, removeSpace } = button.dataset;
   if (!(index !== undefined || removeSpace || ['addItem', 'removeItem'].some(key => key in button.dataset) || button.id === 'add')) return;
   rememberDisclosures();

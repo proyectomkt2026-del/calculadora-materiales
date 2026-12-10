@@ -289,3 +289,67 @@ test('Panel conserva el aviso de unión al estimar cajas por m² netos', () => {
   equivalent([result.purchase], ['2']);
   assert.equal(result.joins, true);
 });
+
+test('PDF 1: living-comedor, guardapolvos y muro de TV', () => {
+  const floor = option(quote('floor', [rect('6,40', '4,20')], {
+    ...byBox('1,90'), accessories: { skirting: true }, doorsWidth: '1,80', skirtingPiece: '2,40'
+  }, 10));
+  const wall = option(quote('panel', [rect('2,35', '3,60')], piece(240, { width: 16 }), 0));
+  equivalent([floor.purchase, floor.accessories[0].quantity, wall.purchase], ['16', '9', '23']);
+});
+
+test('PDF 2: dos muros UV y paquetes de PVC con puerta y ventana', () => {
+  const uv = option(quote('panel', [rect('2,40', '1,20'), rect('2,40', '0,90')], piece(244, { width: 122 }), 0));
+  const pvc = quote('panel', [rect('2,35', '4,80', {
+    deductionMethod: 'dimensions', deductionHeight: '0,60', deductionWidth: '0,80',
+    extraOpenings: [{ height: '210', width: '75', unit: 'cm' }]
+  })], piece(240, { width: 40, sale: 'box', boxSize: 10, openingMethod: 'net' }), 8);
+  equivalent([uv.purchase, pvc.net, option(pvc).purchase], ['2', '9,225', '2']);
+  assert.match(pvc.options[0].steps.join(' '), /11 piezas con merma/);
+});
+
+test('PDF 3: muro con banqueta parcial, planchas y perfiles separados', () => {
+  const wall = rect('2,40', '5,80', { deductionMethod: 'corner', deductionHeight: '0,50', deductionWidth: '1,80' });
+  const result = quote('panel', [wall], piece(240, {
+    width: 120, accessories: { joining: true, finishing: true },
+    joiningPiece: '2,40', finishingPiece: '2,40'
+  }), 0);
+  equivalent([result.net, option(result).purchase, ...result.options[0].accessories.map(x => x.quantity)],
+    ['13,02', '5', '4', '7']);
+});
+
+test('PDF 4: siding horizontal por área neta total y perfiles de las tres caras', () => {
+  const result = quote('panel', [
+    rect('2,60', '5,20', { deductionMethod: 'dimensions', deductionHeight: '1,50', deductionWidth: '2,00' }),
+    rect('2,60', '3,80'),
+    rect('2,60', '3,80', { deduction: '1' })
+  ], piece(380, {
+    width: 38, orientation: 'horizontal', openingMethod: 'net',
+    accessories: { starter: true, end: true, corners: true },
+    starterPiece: 3, endPiece: 3, cornersLength: '5,20', cornersPiece: 3
+  }), 12);
+  equivalent([result.net, option(result).purchase, ...result.options[0].accessories.map(x => x.quantity)],
+    ['29,28', '23', '5', '5', '2']);
+  assert.match(result.options[0].steps.join(' '), /29,28 ÷ 1,444/);
+});
+
+test('PDF 5: cuatro partidas, con altura neta ajustada por zócalo de ancho completo', () => {
+  const floor = option(quote('floor', [rect('8,50', 5)], byBox('1,90'), 10));
+  const wall = option(quote('panel', [rect('2,40', '4,50')], piece(240, { width: 16 }), 0));
+  const bamboo = option(quote('panel', [rect('2,40', '3,60')], piece(240, { width: 120 }), 0));
+  const kitchen = quote('panel', Array.from({ length: 2 }, () => rect('2,60', '2,40', { baseHeight: '0,20' })),
+    piece(244, { width: 122 }), 0);
+  equivalent([floor.purchase, wall.purchase, bamboo.purchase, option(kitchen).purchase, kitchen.net],
+    ['25', '29', '3', '4', '11,52']);
+  assert.equal(kitchen.options[0].joins, false);
+});
+
+test('Aberturas múltiples y zócalo validan campos pendientes y exceso de área', () => {
+  const fixtures = [
+    [rect(2, 2, { baseHeight: 3 }), /zócalo supera/],
+    [rect(2, 2, { extraOpenings: [{ height: 1 }] }), /ancho de la abertura/],
+    [rect(2, 2, { deduction: 3, extraOpenings: [{ height: 1, width: 2 }] }), /descuento no puede superar/]
+  ];
+  for (const [space, error] of fixtures)
+    assert.match(quote('panel', [space], piece(240, { width: 120 }), 0).entries[0].error, error);
+});

@@ -56,9 +56,9 @@ function addAccessory(option, id, name, quantity, unit, operation) {
 
 function accessoriesFor(type, option, rows, net, p) {
   const enabled = id => p.accessories?.[id];
-  const linearAccessory = (id, name) => {
+  const linearAccessory = (id, name, suggested = null) => {
     if (!enabled(id)) return;
-    const length = read(p[id + 'Length'], 'los ML de ' + name.toLowerCase(), { allowZero: true });
+    const length = suggested && !String(p[id + 'Length'] ?? '').trim() ? suggested : read(p[id + 'Length'], 'los ML de ' + name.toLowerCase(), { allowZero: true });
     const piece = metres(p[id + 'Piece'], 'el largo de la pieza de ' + name.toLowerCase(), p[id + 'Unit']);
     const count = length.div(piece).ceil();
     addAccessory(option, id, name, count, 'unidades', ceiling(length, piece, count));
@@ -84,7 +84,28 @@ function accessoriesFor(type, option, rows, net, p) {
       addAccessory(option, 'transition', 'Perfiles de transición', doors, 'unidades', fmt(doors) + ' puertas × 1');
     }
   }
-  if (type === 'panel') linearAccessory('finishing', 'Terminaciones');
+  if (type === 'panel') {
+    const covered = rows.filter(row => row.net.n);
+    const rectangular = covered.every(row => row.width);
+    const span = rectangular ? sum(covered.map(row => row.width)) : null;
+    const hasOtherOpenings = covered.some(row => row.partialDeduction.n &&
+      (!row.cornerNotch || row.partialDeduction.sub(row.cornerNotch.width.mul(row.cornerNotch.height)).n));
+    const perimeter = rectangular && !hasOtherOpenings
+      ? sum(covered.map(row => row.width.add(row.coveredLength).mul(d(2)))) : null;
+    const vertical = option.orientation === 'vertical' && option.layouts.length === covered.length &&
+      option.layouts.every(layout => layout.lines.n === 1n);
+    const joints = vertical && !hasOtherOpenings ? sum(option.layouts.map(({ row, columns, pieceWidth }) => {
+      const full = columns.sub(one);
+      const notch = row.cornerNotch;
+      if (!notch) return full.mul(row.coveredLength);
+      const shortened = columns.sub(row.width.sub(notch.width).div(pieceWidth).ceil());
+      return full.mul(row.coveredLength).sub(shortened.mul(notch.height));
+    })) : null;
+    linearAccessory('joining', 'Perfiles de unión', joints);
+    linearAccessory('finishing', 'Terminaciones', perimeter);
+    linearAccessory('starter', 'Perfiles de inicio', span);
+    linearAccessory('end', 'Perfiles de término', span);
+  }
   if (type === 'panel' || type === 'ceramic') linearAccessory('corners', 'Esquineros');
   if (type === 'deck') {
     const spacing = metres(p.spacing, 'la separación entre listones', p.spacingUnit);
@@ -110,14 +131,14 @@ function standardOptions(type, p, rows, net, factor, warnings) {
   const linear = type === 'linear';
   const { coverage, length, width, directBox } = coverageOf(p, linear ? 'linear' : 'area');
   const byGrid = ['deck', 'panel', 'fence'].includes(type) && Boolean(width);
-  const netOpenings = type === 'panel' && p.sale === 'box' && p.openingMethod === 'net';
+  const netOpenings = type === 'panel' && p.openingMethod === 'net';
   if (type === 'floor' && !directBox && p.sale !== 'box') throw Error('Indica el rendimiento por caja o las unidades por caja.');
   if (directBox && greater(coverage, d(5))) warnings.push('El rendimiento supera los 5 m² por caja. Revisa el dato.');
   if ((length && greater(length, d(6))) || (width && greater(width, d(6))) || (linear && greater(coverage, d(6))))
     warnings.push('Una pieza mide más de 6 m. Revisa la unidad ingresada.');
   if (byGrid && rows.some(row => !row.width)) warnings.push('Los espacios sin dimensiones se estiman por m² netos. Para calcular la cuadrícula, ingresa sus lados.');
-  if (byGrid && rows.some(row => row.width && row.net.n && row.deduction.n))
-    warnings.push(netOpenings ? 'Las cajas de los espacios con aberturas se estiman por m² netos. Revisa el despiece antes de vender.'
+  if (byGrid && rows.some(row => row.width && row.net.n && row.partialDeduction.n))
+    warnings.push(netOpenings ? 'La cantidad de paneles se estima por los m² netos totales. Revisa el despiece antes de vender.'
       : 'La cuadrícula conserva el rectángulo en espacios con aberturas parciales. Revisa dónde quedan los cortes.');
   if (type === 'panel' && !byGrid) warnings.push('El rendimiento da una estimación por superficie. Ingresa las dimensiones de la pieza para comprobar la cuadrícula y las uniones.');
   if (linear && p.linearMethod !== 'independent' && rows.length > 1)
@@ -144,15 +165,15 @@ function standardOptions(type, p, rows, net, factor, warnings) {
       let grid = zero;
       let direct = zero;
       for (const row of rows) {
-        if (type === 'panel' && row.width && row.net.n && greater(row.length, pieceLength)) joins = true;
-        if (row.width && row.net.n && !(netOpenings && row.deduction.n)) {
+        if (type === 'panel' && row.width && row.net.n && greater(row.coveredLength, pieceLength)) joins = true;
+        if (row.width && row.net.n && !netOpenings) {
           const columns = row.width.div(pieceWidth).ceil();
-          const lines = row.length.div(pieceLength).ceil();
+          const lines = row.coveredLength.div(pieceLength).ceil();
           const base = columns.mul(lines);
           grid = grid.add(base);
-          layouts.push({ row, columns, lines, pieceWidth, pieceLength });
+          layouts.push({ row: { ...row, length: row.coveredLength }, columns, lines, pieceWidth, pieceLength });
           steps.push(row.name + ': ' + ceiling(row.width, pieceWidth, columns) + ' columnas y ' +
-            ceiling(row.length, pieceLength, lines) + ' filas. ' + times(columns, lines, base, 'piezas base'));
+            ceiling(row.coveredLength, pieceLength, lines) + ' filas. ' + times(columns, lines, base, 'piezas base'));
         } else if (!row.width || netOpenings) direct = direct.add(row.net);
       }
       count = grid.add(direct.div(coverage)).mul(factor).ceil();

@@ -49,8 +49,8 @@ export function measure(space, mode, index = 0) {
   const name = space.name?.trim() || (mode === 'area' ? 'Espacio ' : 'Tramo ') + (index + 1);
   const area = mode !== 'linear';
   const unit = area ? 'm²' : 'ML';
-  const input = (field, label, options) => {
-    try { return read(space[field], label, options); }
+  const input = (field, label, options, raw = space[field]) => {
+    try { return read(raw, label, options); }
     catch (error) { error.field = field; throw error; }
   };
   const factor = space.unit === 'cm' ? hundred : one;
@@ -63,7 +63,8 @@ export function measure(space, mode, index = 0) {
   let deductionFormula = '';
   let deductionField = 'deduction';
   let openingTooLarge = false;
-  if (area && space.deductionMethod === 'dimensions') {
+  let cornerNotch = null;
+  if (area && ['dimensions', 'corner'].includes(space.deductionMethod)) {
     deduction = zero;
     deductionField = 'deductionWidth';
     if (space.deductionHeight?.toString().trim() || space.deductionWidth?.toString().trim()) {
@@ -73,12 +74,38 @@ export function measure(space, mode, index = 0) {
       deduction = height.mul(openingWidth);
       openingTooLarge = Boolean(width && (length.sub(height).n < 0n || width.sub(openingWidth).n < 0n) &&
         (width.sub(height).n < 0n || length.sub(openingWidth).n < 0n));
+      if (space.deductionMethod === 'corner') {
+        cornerNotch = { height, width: openingWidth };
+        openingTooLarge = Boolean(!width || length.sub(height).n <= 0n || width.sub(openingWidth).n <= 0n);
+      }
       deductionFormula = ' (' + fmt(height) + ' m × ' + fmt(openingWidth) + ' m)';
     }
   } else {
     deduction = input('deduction', area ? 'la superficie a descontar' : 'la longitud a descontar',
       { optional: true, allowZero: true });
     if (!area) deduction = deduction.div(factor);
+  }
+  const baseHeight = area && width ? input('baseHeight', 'el alto del zócalo', { optional: true, allowZero: true }).div(factor) : zero;
+  if (baseHeight.sub(length ?? zero).n > 0n)
+    throw Object.assign(Error('El zócalo supera la altura del muro.'), { field: 'baseHeight' });
+  const coveredLength = length?.sub(baseHeight);
+  if (cornerNotch && (!coveredLength || coveredLength.sub(cornerNotch.height).n <= 0n)) openingTooLarge = true;
+  if (baseHeight.n) {
+    const baseArea = baseHeight.mul(width);
+    deduction = deduction.add(baseArea);
+    deductionFormula += ' (zócalo: ' + fmt(baseHeight) + ' m × ' + fmt(width) + ' m)';
+    deductionField = 'baseHeight';
+  }
+  if (area) for (const [i, opening] of (space.extraOpenings ?? []).entries()) {
+    const field = 'opening-' + i + '-';
+    const divisor = opening.unit === 'cm' ? hundred : one;
+    const height = input(field + 'height', 'el alto de la abertura ' + (i + 2), {}, opening.height).div(divisor);
+    const openingWidth = input(field + 'width', 'el ancho de la abertura ' + (i + 2), {}, opening.width).div(divisor);
+    if (width && (coveredLength.sub(height).n < 0n || width.sub(openingWidth).n < 0n))
+      throw Object.assign(Error('Las medidas de la abertura ' + (i + 2) + ' superan las del muro a cubrir.'), { field: field + 'width' });
+    deduction = deduction.add(height.mul(openingWidth));
+    deductionFormula += ' (abertura ' + (i + 2) + ': ' + fmt(height) + ' m × ' + fmt(openingWidth) + ' m)';
+    deductionField = field + 'width';
   }
   const net = gross.sub(deduction);
   if (net.n < 0n) {
@@ -88,7 +115,7 @@ export function measure(space, mode, index = 0) {
   if (openingTooLarge) throw Object.assign(Error('Las medidas de la abertura no caben dentro del espacio.'), { field: deductionField });
   const operation = width ? (area ? fmt(length) + ' × ' + fmt(width)
     : '(' + fmt(length) + ' + ' + fmt(width) + ') × 2') + ' = ' + fmt(gross) : fmt(gross);
-  return { name, length, width, gross, deduction, net, detail: operation + ' ' + unit +
+  return { name, length, coveredLength, width, gross, deduction, cornerNotch, partialDeduction: deduction.sub(baseHeight.mul(width ?? zero)), net, detail: operation + ' ' + unit +
     (deduction.n ? ' − ' + fmt(deduction) + ' ' + unit + deductionFormula + ' = ' + fmt(net) + ' ' + unit : '') };
 }
 

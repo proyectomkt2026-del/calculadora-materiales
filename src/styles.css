@@ -150,3 +150,5 @@ footer span { padding-inline: 4px; }
 @media (max-width: 850px) {
   .mobile-results { display: inline-flex; margin-top: 16px; text-decoration: none; }
 }
+.extra-opening, .add-opening { margin-top: 12px; }
+.quote-tab { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
