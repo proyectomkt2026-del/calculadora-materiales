@@ -137,3 +137,13 @@ footer span { padding-inline: 4px; }
   .field input, .field select { font-size: 16px; }
 }
 .section-hint { font-size: 12px; margin-bottom: 0; color: var(--muted); line-height: 1.5; }
+.quote-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.quote-tab[aria-pressed=true] { border-color: #ab846a; background: var(--tint); }
+.accessory-option + .accessory-option { margin-top: 8px; }
+.alternatives { margin-top: 15px; }
+.quote-total { padding: 12px; border-radius: 8px; background: var(--tint); color: var(--wood-dark); font-size: 13px; }
+.quote-total strong { display: block; font-size: 21px; }
+.mobile-results { display: none; }
+@media (max-width: 850px) {
+  .mobile-results { display: inline-flex; margin-top: 16px; text-decoration: none; }
+}

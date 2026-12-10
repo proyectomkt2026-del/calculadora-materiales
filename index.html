@@ -19,33 +19,43 @@
     <div class="intro">
       <p class="eyebrow">HERRAMIENTA DE VENTAS</p>
       <h1>Calculadora de Materiales</h1>
-      <p>Calcula cuántas cajas o unidades necesitas para cubrir uno o más espacios.</p>
+      <p>Calcula materiales y accesorios para uno o más productos en la misma cotización.</p>
     </div>
     <div class="workspace">
       <form id="calculator" autocomplete="off" novalidate>
         <section class="card" aria-labelledby="mode-title">
-          <div class="section-head"><span class="step" data-icon="layers"></span><div><h2 id="mode-title">¿Qué necesitas cubrir?</h2><p>Elige cómo se mide el material.</p></div></div>
+          <div class="section-head"><span class="step" data-icon="layers"></span><div><h2 id="mode-title">Tipo de producto</h2><p>Selecciona el material que quieres calcular.</p></div></div>
+          <div id="quote-items" class="space-footer"></div>
           <div id="modes"></div>
         </section>
-        <section class="card" aria-labelledby="spaces-title">
+        <section class="card" id="space-card" aria-labelledby="spaces-title" hidden>
           <div class="section-head"><span class="step" data-icon="ruler"></span><div><h2 id="spaces-title">Dimensiones del espacio</h2><p>Ingresa las medidas de cada espacio que quieras cubrir.</p></div></div>
           <div id="spaces"></div>
           <div class="space-footer"><button class="outline" type="button" id="add"><span data-icon="plus"></span> Agregar espacio</button><span id="space-total"></span></div>
         </section>
-        <section class="card" aria-labelledby="product-title">
+        <section class="card" id="product-card" aria-labelledby="product-title" hidden>
           <div class="section-head"><span class="step" data-icon="box"></span><div><h2 id="product-title">Información del producto</h2><p>¿Qué información tienes del producto?</p></div></div>
           <div id="product"></div>
         </section>
-        <section class="card" aria-labelledby="waste-title">
-          <div class="section-head"><span class="step" data-icon="percent"></span><div><h2 id="waste-title">Merma adicional</h2><p>Selecciona el porcentaje extra que quieres sumar al cálculo.</p></div></div>
+        <section class="card" id="waste-card" aria-labelledby="waste-title" hidden>
+          <div class="section-head"><span class="step" data-icon="percent"></span><div><h2 id="waste-title">Merma adicional</h2><p>Puedes cambiar el porcentaje sugerido.</p></div></div>
           <div id="waste"></div>
         </section>
+        <section class="card" id="accessory-card" aria-labelledby="accessory-title" hidden>
+          <div class="section-head"><span class="step" data-icon="layers"></span><div><h2 id="accessory-title">Accesorios</h2></div></div>
+          <div id="accessories"></div>
+        </section>
+        <section class="card" id="price-card" aria-labelledby="price-title" hidden>
+          <div class="section-head"><span class="step" data-icon="calculator"></span><div><h2 id="price-title">Precios opcionales</h2><p>Ingresa precios unitarios sin IVA. El total incluye 19% de IVA.</p></div></div>
+          <div id="prices"></div>
+        </section>
+        <a class="outline mobile-results" href="#results-title">Ir al resultado</a>
       </form>
       <aside aria-labelledby="results-title" class="results">
         <section class="card results-card">
-          <div class="section-head"><span class="step" data-icon="calculator"></span><div><h2 id="results-title">Resultado del cálculo</h2><p>Material que necesitas comprar</p></div></div>
+          <div class="section-head"><span class="step" data-icon="calculator"></span><div><h2 id="results-title">Resultado del cálculo</h2><p>Materiales para la venta</p></div></div>
           <div id="output"></div>
-          <button type="button" class="copy" id="copy" disabled><span data-icon="copy"></span> Copiar resultado</button>
+          <button type="button" class="copy" id="copy" disabled><span data-icon="copy"></span> Copiar para WhatsApp</button>
           <div id="copy-fallback"></div>
           <div id="feedback" role="status"></div>
         </section>
