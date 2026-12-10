@@ -144,6 +144,9 @@ footer span { padding-inline: 4px; }
 .quote-total { padding: 12px; border-radius: 8px; background: var(--tint); color: var(--wood-dark); font-size: 13px; }
 .quote-total strong { display: block; font-size: 21px; }
 .mobile-results { display: none; }
+.optional-section { border: 0; padding: 0; margin: 0; }
+.optional-section > summary { font-size: 16px; }
+.optional-section > div { margin-top: 12px; }
 @media (max-width: 850px) {
   .mobile-results { display: inline-flex; margin-top: 16px; text-decoration: none; }
 }

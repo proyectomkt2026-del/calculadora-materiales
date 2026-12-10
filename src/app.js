@@ -256,7 +256,9 @@ function renderAlternatives(result, option) {
 function renderOption(result, option) {
   let html = '<div class="purchase"><strong>' + escape(saleText(option)) + '</strong>' +
     (optionName(option) ? '<span>' + escape(optionName(option)) + '</span>' : '') + '</div>';
-  html += '<dl class="stats">' + stat('Medida neta', amount(result.net, result.unit)) +
+  const measuredLabel = result.unit === 'm²' ? 'Superficie a cubrir' : result.type === 'divider' ? 'Ancho del vano' : 'Longitud a cubrir';
+  html += '<dl class="stats">' + stat(measuredLabel, amount(result.net, result.unit)) +
+    (result.type === 'divider' ? '' : stat('Merma adicional', fmt(result.percentage) + '%')) +
     (result.type === 'fence' ? stat('Superficie del cerco', amount(result.gross, 'm²')) : '') +
     (option.direction ? stat('Rollo de 4 m', amount(option.ml4, 'ML')) + stat('Rollo de 2 m', amount(option.ml2, 'ML')) : '') +
     (result.type === 'divider' ? stat('Altura fija de las piezas', '2,40 m') : '') +
@@ -267,7 +269,7 @@ function renderOption(result, option) {
   const details = result.entries.map(({ value }) => value.name + ': ' + value.detail);
   html += renderAlternatives(result, option);
   html += '<details id="math-steps"><summary>¿Cómo se calculó?</summary><ol class="operations">' +
-    list([...details, ...(result.type === 'divider' ? [] : ['Merma adicional: ' + fmt(result.percentage) + '%']), ...option.steps]) +
+    list([...details, ...option.steps.map(step => step.replaceAll('techo(', 'redondear hacia arriba ('))]) +
     '</ol></details>';
   const warnings = [...result.warnings, ...(option.joins ? ['Requiere unión de piezas'] : [])];
   if (warnings.length) html += '<ul class="warnings">' + list(warnings) + '</ul>';
