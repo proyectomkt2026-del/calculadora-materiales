@@ -1,73 +1,30 @@
 # Calculadora de Materiales
 
-Herramienta interna para estimar la compra de revestimientos y materiales lineales. Los datos de cada modalidad se conservan en memoria mientras la pestaña está abierta. Al recargar se restablece el formulario.
+Herramienta de cotización para una tienda de pisos y revestimientos. Se ejecuta en el navegador y mantiene los productos en memoria mientras la pestaña está abierta.
 
-## Ejecutar localmente
+- [Guía de uso para las vendedoras](GUIA-VENDEDORAS.md)
+- [Auditoría de la versión anterior](AUDITORIA.md)
+- [Sitio publicado](https://proyectomkt2026-del.github.io/calculadora-materiales/)
 
-Con Python 3, en la raíz del proyecto:
+## Ejecutar y probar
 
-```bash
-python3 -m http.server 3000
-```
+En la raíz del repositorio, ejecuta `python3 -m http.server 3000` y abre [http://localhost:3000](http://localhost:3000). Para ejecutar las pruebas usa `npm test` con Node.js 20 o superior. El proyecto no requiere instalar dependencias.
 
-Abre [http://localhost:3000](http://localhost:3000) en un navegador actualizado. Sirve los archivos por HTTP para que el navegador pueda cargar los módulos JavaScript.
+## Publicar
 
-## Publicar en GitHub Pages
+En **Settings → Pages**, selecciona **Deploy from a branch**, rama `main`, carpeta **/ (root)**. El sitio estático usa rutas relativas y conserva `.nojekyll`.
 
-1. Sube el contenido del proyecto a la rama elegida, incluyendo `.nojekyll`.
-2. En GitHub, abre **Settings → Pages** y elige **Deploy from a branch**.
-3. Selecciona la rama que contiene `index.html` y el directorio **/ (root)**. Guarda la configuración.
-4. Abre la dirección que GitHub indica una vez publicado el sitio.
+## Implementación
 
-Las rutas de los archivos son relativas y funcionan bajo el subdirectorio del repositorio. Antes de publicar para uso interno, verifica quién podrá acceder al sitio según la configuración y el plan de GitHub de la organización.
+- `src/math.js` contiene las fracciones exactas, el análisis de medidas y la API anterior cubierta por las pruebas de regresión.
+- `src/quote.js` define los tipos, calcula cantidades y precios con IVA y compara alternativas.
+- `src/app.js` sincroniza el formulario, las alternativas seleccionadas, los resultados y la cotización.
+- `src/ui.js` genera los controles y esquemas. `src/styles.css` define el diseño adaptable.
+- `tests/math.test.js` cubre los casos originales, las fórmulas por tipo y los casos límite.
 
-## Fórmulas
+## Criterios de cálculo
 
-Usa coma o punto para los decimales sin separador de miles. Para convertir centímetros a metros divide por 100.
-
-| Operación | Fórmula |
-| --- | --- |
-| Área bruta por dimensiones | Largo o alto × ancho |
-| Perímetro bruto | 2 × (largo + ancho) |
-| Medida neta por espacio | Medida bruta − descuento. Usa m² para áreas y la unidad seleccionada para longitudes. |
-| Medida total | Suma de las medidas de todos los espacios de la modalidad |
-| Cajas por rendimiento declarado | Techo de (medida neta × factor de merma ÷ rendimiento por caja) |
-| Rendimiento teórico de una pieza de superficie | Ancho útil × largo o alto útil |
-| Cuadrícula vertical | Techo de (ancho del espacio ÷ ancho útil de la pieza) × techo de (largo del espacio ÷ largo útil de la pieza) |
-| Cuadrícula horizontal | Misma fórmula, intercambiando los lados de la pieza |
-| Superficie directa | Techo de (m² netos ÷ m² por pieza) para cada espacio sin dimensiones |
-| Piezas lineales globales | Techo de (longitud neta total ÷ longitud de cada pieza) |
-| Piezas lineales independientes | Suma de los techos de (longitud neta del tramo ÷ longitud de cada pieza) |
-| Piezas con merma | Techo de (piezas base × factor de merma). El factor es 1 + porcentaje ÷ 100. |
-| Cajas a partir de piezas | Techo de (piezas con merma ÷ unidades por caja) |
-| Material adquirido | Cajas × rendimiento por caja declarado, o piezas compradas × rendimiento por pieza |
-| Excedente nominal | Material adquirido − medida neta |
-| Excedente por redondeo a cajas | Con rendimiento informado, adquirido − requerido con merma. Con piezas, (piezas compradas − piezas con merma) × rendimiento por pieza. |
-| Material de recorte en cuadrícula | Suma de (piezas de cada cuadrícula × rendimiento por pieza − superficie bruta del rectángulo) |
-
-El techo es el entero igual o inmediatamente superior al valor. El motor utiliza fracciones exactas con enteros `BigInt` y aplica el redondeo al calcular cantidades indivisibles. La interfaz puede abreviar decimales con el signo ≈.
-
-Para espacios rectangulares con aberturas, la cuadrícula cubre el rectángulo bruto y el resumen muestra la medida neta. La ubicación de puertas y ventanas determina qué piezas podrían omitirse en la instalación. Para áreas directas, la estimación por espacio se suma a las cuadrículas disponibles. La comparación presenta ambas orientaciones para que la vendedora revise cuál admite el producto.
-
-El cálculo independiente lineal trata cada registro como un tramo. Si un perímetro se instalará en segmentos separados, ingresa los segmentos efectivos como tramos directos para estimarlos individualmente. El cálculo global depende del aprovechamiento de cortes. El excedente puede incluir recortes, merma y redondeo. Los esquemas son orientativos y un rollo de ancho fijo puede exigir un despiece específico.
-
-## Código y pruebas
-
-- `index.html` contiene la estructura.
-- `src/math.js` valida las medidas y calcula con aritmética exacta.
-- `src/app.js` sincroniza el formulario, los resultados y el resumen.
-- `src/ui.js` genera controles y dibuja los esquemas.
-- `src/styles.css` define el diseño responsive.
-- `tests/math.test.js` cubre los siete casos solicitados y validaciones adicionales.
-
-Con Node.js 20 o superior, ejecuta `npm test`. La aplicación y sus pruebas funcionan sin instalar dependencias.
-
-## Pasto en rollo y aberturas
-
-En la modalidad **Pasto**, el ancho del rollo se selecciona entre 2 m y 4 m. Para cada espacio y sentido, las franjas son el techo del ancho transversal del espacio dividido por el ancho del rollo. El largo de cada corte es la dimensión paralela a la franja. La cantidad de rollo necesaria en metros lineales es la suma de los largos de todas las franjas, multiplicada por el factor de merma. Los m² de pasto equivalen a los metros lineales estimados por el ancho del rollo. Confirma el largo disponible, el sentido de la fibra y el formato de venta con el proveedor.
-
-Para descontar una abertura, ingresa su área en m² o su alto y ancho en metros o centímetros. El área descontada es el producto de ambas dimensiones convertidas a metros. Para cuadrículas y pasto, las aberturas parciales reducen los m² netos y se conservan las piezas o franjas del rectángulo completo. Un espacio completamente descontado aporta cero piezas o franjas.
-
-Al calcular por rendimiento de caja, el resultado usa siempre la medida neta. Si se aplicó un descuento, el resultado muestra también cuántas cajas se habrían requerido sin él. Ambas cantidades pueden coincidir por el redondeo a cajas completas.
-
-Para productos de superficie vendidos por caja a partir de las dimensiones de las piezas, los espacios rectangulares con aberturas parciales permiten elegir **Estimar con los m² netos**. Para esos espacios, la cantidad teórica de piezas se obtiene redondeando hacia arriba los m² netos divididos por el rendimiento por pieza. Los demás espacios conservan su método de cálculo. La cuadrícula completa es la opción inicial. Revisa el despiece real antes de vender con base en la estimación por m² netos.
+- Las medidas se convierten a metros antes de operar. Los descuentos se restan por espacio. Los espacios de superficie con solo m² y los productos con solo rendimiento usan un cálculo teórico. Cuando hay lados medidos y una cuadrícula, sus filas y columnas se redondean por separado y la merma se aplica una vez. Las aberturas parciales conservan la cuadrícula; para paneles vendidos por caja se puede elegir una estimación por m² netos.
+- En lineales, el cálculo global redondea tras aplicar el factor de merma a la suma de las longitudes. El independiente aplica el mismo factor y redondea por tramo. Las esquinas se suman una vez.
+- En pasto, la alternativa mixta usa franjas de 4 m y añade una de 2 m si el resto es mayor que cero y hasta 2 m. Para un resto mayor se añade otra franja de 4 m. Ante empate de área se marca la primera alternativa mínima. Los cortes se informan con el largo máximo disponible; la cinta de la fórmula cubre las uniones longitudinales. La merma agrega metraje y se informa aparte del corte base.
+- El precio del material se ingresa por unidad comercial. Para pasto se ingresa por m² de rollo. Los cálculos mantienen fracciones exactas y el IVA se aplica al subtotal neto. Los totales se muestran al peso más cercano. Un total parcial incluye el IVA de los ítems con precio informado.
