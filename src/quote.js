@@ -144,11 +144,11 @@ function standardOptions(type, p, rows, net, factor, warnings) {
       let grid = zero;
       let direct = zero;
       for (const row of rows) {
+        if (type === 'panel' && row.width && row.net.n && greater(row.length, pieceLength)) joins = true;
         if (row.width && row.net.n && !(netOpenings && row.deduction.n)) {
           const columns = row.width.div(pieceWidth).ceil();
           const lines = row.length.div(pieceLength).ceil();
           const base = columns.mul(lines);
-          if (type === 'panel' && greater(row.length, pieceLength)) joins = true;
           grid = grid.add(base);
           layouts.push({ row, columns, lines, pieceWidth, pieceLength });
           steps.push(row.name + ': ' + ceiling(row.width, pieceWidth, columns) + ' columnas y ' +

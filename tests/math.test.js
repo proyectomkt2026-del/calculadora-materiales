@@ -281,3 +281,11 @@ test('Una abertura con un lado mayor que el espacio queda marcada', () => {
     piece(240, { width: 30 }));
   assert.match(result.entries[0].error, /no caben/);
 });
+
+test('Panel conserva el aviso de unión al estimar cajas por m² netos', () => {
+  const wall = rect(3, 2, { deduction: 1 });
+  const product = piece(250, { width: 25, sale: 'box', boxSize: 5, openingMethod: 'net' });
+  const result = option(quote('panel', [wall], product, 0));
+  equivalent([result.purchase], ['2']);
+  assert.equal(result.joins, true);
+});
