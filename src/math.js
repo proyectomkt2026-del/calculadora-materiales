@@ -32,7 +32,7 @@ export const fmt = x => {
     String(scaled).padStart(12, '0').replace(/0+$/, '');
 };
 
-function read(raw, label, { optional = false, allowZero = false, integer = false } = {}) {
+export function read(raw, label, { optional = false, allowZero = false, integer = false } = {}) {
   const value = String(raw ?? '').trim();
   if (!value && optional) return zero;
   if (!value) throw Error('Ingresa ' + label + '.');
