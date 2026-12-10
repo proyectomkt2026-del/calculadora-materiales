@@ -62,6 +62,7 @@ export function measure(space, mode, index = 0) {
   let deduction;
   let deductionFormula = '';
   let deductionField = 'deduction';
+  let openingTooLarge = false;
   if (area && space.deductionMethod === 'dimensions') {
     deduction = zero;
     deductionField = 'deductionWidth';
@@ -70,6 +71,8 @@ export function measure(space, mode, index = 0) {
       const height = input('deductionHeight', 'el alto de la abertura').div(divisor);
       const openingWidth = input('deductionWidth', 'el ancho de la abertura').div(divisor);
       deduction = height.mul(openingWidth);
+      openingTooLarge = Boolean(width && (length.sub(height).n < 0n || width.sub(openingWidth).n < 0n) &&
+        (width.sub(height).n < 0n || length.sub(openingWidth).n < 0n));
       deductionFormula = ' (' + fmt(height) + ' m × ' + fmt(openingWidth) + ' m)';
     }
   } else {
@@ -82,6 +85,7 @@ export function measure(space, mode, index = 0) {
     throw Object.assign(Error('El descuento no puede superar ' + (area ? 'la superficie' :
       'la longitud') + ' bruta (' + fmt(gross) + ' ' + unit + ').'), { field: deductionField });
   }
+  if (openingTooLarge) throw Object.assign(Error('Las medidas de la abertura no caben dentro del espacio.'), { field: deductionField });
   const operation = width ? (area ? fmt(length) + ' × ' + fmt(width)
     : '(' + fmt(length) + ' + ' + fmt(width) + ') × 2') + ' = ' + fmt(gross) : fmt(gross);
   return { name, length, width, gross, deduction, net, detail: operation + ' ' + unit +

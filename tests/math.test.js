@@ -136,3 +136,148 @@ test('Las cajas por dimensiones tienen una estimación opcional por m² netos en
   assert.equal(units.canEstimateNetBoxes, false);
   equivalent([units.options[0].purchase], ['16']);
 });
+
+import { calculateProduct, formatCLP, quoteTotal, suggestedWaste } from '../src/quote.js';
+const quote = (type, spaces, product, waste, prices) => calculateProduct({ type, spaces, product, waste, prices });
+const byBox = coverage => ({ method: 'yield', yieldUnit: 'box', coverage });
+const byPiece = coverage => ({ method: 'yield', yieldUnit: 'piece', coverage });
+const option = result => {
+  assert.deepEqual(result.errors, []);
+  assert.ok(result.options.length);
+  return result.options[0];
+};
+
+test('Piso obligatorio: 3,5 × 4,2 y 2,2 m² por caja', () => {
+  const result = quote('floor', [rect('3,5', '4,2')], byBox('2,2'));
+  equivalent([result.percentage, option(result).purchase], ['10', '8']);
+});
+test('Piso diagonal y espina sugieren 15%; una merma editada se mantiene', () => {
+  assert.equal(suggestedWaste('floor', 'herringbone'), 15);
+  const p = { ...byBox('2,2'), installation: 'diagonal' };
+  equivalent([quote('floor', [area('4,4')], p).percentage, option(quote('floor', [area('4,4')], p, '0')).purchase], ['15', '2']);
+});
+test('Piso: espuma, guardapolvo sin puertas y perfiles por puerta', () => {
+  const p = { ...byBox(2), doorsWidth: 2, skirtingPiece: '2,4', doors: 3, accessories: { foam: true, skirting: true, transition: true } };
+  const result = quote('floor', [rect(4, 3, { deduction: 2 })], p);
+  equivalent(option(result).accessories.map(a => a.quantity), ['10', '6', '3']);
+  assert.match(quote('floor', [rect(4, 3)], { ...p, doorsWidth: 15 }).errors[0], /supera el perímetro/);
+});
+test('Baldosa usa área neta y merma antes de redondear', () => {
+  const result = quote('tile', [rect('1,1', '1,1')], piece(50, { width: 50 }));
+  equivalent([option(result).purchase, result.percentage], ['6', '5']);
+});
+test('Baldosa por pieza o en caja; descuento total pide cero', () => {
+  const p = { ...byPiece('0,25'), sale: 'box', boxSize: 4 };
+  equivalent([option(quote('tile', [area(2)], p, 0)).purchase,
+    option(quote('tile', [{ ...area(2), deduction: 2 }], p)).purchase], ['2', '0']);
+});
+test('Deck de tablas aplica 10% a la cuadrícula y calcula listones y clips', () => {
+  const p = piece(240, { width: 20, spacing: '0,4', clipsRate: 30, accessories: { clips: true } });
+  const result = option(quote('deck', [rect('4,8', 2)], p));
+  equivalent([result.purchase, ...result.accessories.map(a => a.quantity)], ['22', '26', '288']);
+});
+test('Deck de tablas acepta separación en cm y valida el cero', () => {
+  const p = piece(100, { width: 20, spacing: 50, spacingUnit: 'cm' });
+  equivalent(option(quote('deck', [rect(1, 1)], p, 0)).accessories.map(a => a.quantity), ['3']);
+  assert.match(quote('deck', [rect(1, 1)], { ...p, spacing: 0 }).errors[0], /mayor que cero/);
+});
+test('Panel obligatorio: 3 m de ancho por 2,4 m de alto, 16 × 290 cm', () => {
+  const result = option(quote('panel', [rect('2,4', 3)], piece(290, { width: 16 }), 0));
+  equivalent([result.purchase], ['19']);
+  assert.equal(result.joins, false);
+});
+test('Panel: 5% una sola vez, comparación de sentidos y requisito de unión', () => {
+  const result = quote('panel', [rect(3, 2)], piece(290, { width: 50, orientation: 'compare' }));
+  equivalent([result.percentage, ...result.options.map(x => x.purchase)], ['5', '9', '7']);
+  assert.ok(result.options.every(x => x.joins));
+});
+test('Panel: aberturas completas y terminaciones por longitud', () => {
+  const p = piece(290, { width: 16, finishingLength: '4,1', finishingPiece: '2', accessories: { finishing: true } });
+  const result = option(quote('panel', [rect(3, 2, { deduction: 6 })], p, 0));
+  equivalent([result.purchase, result.accessories[0].quantity], ['0', '3']);
+});
+test('Piedras y cerámicos: caja por rendimiento y descuento', () => {
+  const result = quote('ceramic', [rect(3, 2, { deduction: 2 })], byBox('2,2'));
+  equivalent([result.net, option(result).purchase], ['4', '2']);
+});
+test('Piedra por pieza y esquinero sobre un límite exacto', () => {
+  const p = { ...byPiece('0,5'), cornersLength: '4,01', cornersPiece: 200, cornersUnit: 'cm', accessories: { corners: true } };
+  const result = option(quote('ceramic', [area(1)], p, 0));
+  equivalent([result.purchase, result.accessories[0].quantity], ['2', '3']);
+});
+test('Cerco: tablas en cuadrícula y postes separados', () => {
+  const p = piece(200, { width: 20, spacing: 2 });
+  const result = quote('fence', [rect(4, '1,2')], p);
+  equivalent([result.net, option(result).purchase, result.options[0].accessories[0].quantity], ['4', '13', '3']);
+});
+test('Cerco: un tramo corto requiere dos postes; altura cero no se acepta', () => {
+  const p = piece(200, { width: 20, spacing: 2 });
+  equivalent(option(quote('fence', [rect('0,5', '0,2')], p, 0)).accessories.map(x => x.quantity), ['2']);
+  assert.ok(quote('fence', [rect(1, 0)], p).errors.length);
+});
+test('Lineal obligatorio: 12 ML, pieza de 2,4 m y 4 esquinas', () => {
+  const result = quote('linear', [line(12)], { ...piece(240), cornerCount: 4 });
+  equivalent([result.percentage, option(result).purchase], ['10', '10']);
+});
+test('Lineal con merma antes del techo y tramos independientes', () => {
+  const spaces = [line(90, 'cm'), line('0.9')];
+  const p = byPiece('2,4');
+  equivalent([option(quote('linear', spaces, p)).purchase,
+    option(quote('linear', spaces, { ...p, linearMethod: 'independent' })).purchase], ['1', '2']);
+});
+test('Lineal valida esquinas enteras y descuentos', () => {
+  assert.match(quote('linear', [line(12)], { ...piece(240), cornerCount: '0,5' }).errors[0], /entero/);
+  const result = quote('linear', [{ ...line(200, 'cm'), deduction: 200 }], piece(240));
+  equivalent([option(result).purchase], ['0']);
+});
+test('Pasto obligatorio: 5 × 7, franjas de 4 m a lo largo de 7 m', () => {
+  const result = quote('turf', [rect(7, 5)], { maxRoll: 10 }, 0);
+  const a = option(result);
+  equivalent([a.layouts[0].strips, a.purchase, a.acquired, a.accessories[0].quantity], ['2', '14', '56', '7']);
+  assert.equal(result.options.length, 6);
+});
+test('Pasto mixto compara anchos y divide por el largo máximo', () => {
+  const result = quote('turf', [rect(7, 5)], { maxRoll: 300, rollUnit: 'cm' }, 0);
+  const a = result.options.find(x => x.recommended);
+  equivalent([a.acquired, result.options[0].layouts[0].segments, result.options[0].layouts[0].last], ['40', '3', '1']);
+  const mixed = result.options.find(x => x.widthMode === 'mixed' && x.direction === 'length');
+  equivalent([mixed.ml4, mixed.ml2, mixed.acquired], ['7', '7', '42']);
+});
+test('Pasto: ancho múltiplo exacto, merma sin redondeo y largo máximo obligatorio', () => {
+  const result = quote('turf', [rect('2,1', 4)], { maxRoll: 3 });
+  equivalent([result.percentage, option(result).purchase, result.options[0].layouts[0].segments], ['5', '2,205', '1']);
+  assert.match(quote('turf', [rect(2, 4)], { maxRoll: 0 }).errors[0], /mayor que cero/);
+});
+test('Separador obligatorio: vano 2 m, piezas 10 cm y espacio 5 cm', () => {
+  equivalent([option(quote('divider', [line(2)], { width: 10, gap: 5, unit: 'cm' })).purchase], ['14']);
+});
+test('Separador: separación cero permitida y múltiplo exacto', () => {
+  equivalent([option(quote('divider', [line(120, 'cm')], { width: 10, gap: 0, unit: 'cm' })).purchase], ['12']);
+});
+test('Separador rechaza piezas de ancho cero y separación negativa', () => {
+  for (const p of [{ width: 0, gap: 5 }, { width: 10, gap: -5 }])
+    assert.ok(quote('divider', [line(2)], p).errors.length);
+});
+test('Precios CLP con IVA y subtotal general cuando faltan precios', () => {
+  const floor = option(quote('floor', [area(2)], { ...byBox(2), accessories: { foam: true } }, 0,
+    { product: 10000, foam: 500 }));
+  const tile = option(quote('tile', [area(1)], byPiece(1), 0, { product: 2500 }));
+  assert.equal(formatCLP(floor.total), '$13.090');
+  assert.equal(formatCLP(quoteTotal([floor, tile]).total), '$16.065');
+  assert.equal(quoteTotal([floor, null]).partial, true);
+});
+test('Medidas atípicas emiten avisos y mantienen el cálculo', () => {
+  const areaResult = quote('floor', [area(201)], byBox(6));
+  option(areaResult);
+  assert.equal(areaResult.warnings.length, 2);
+  const pieceResult = quote('panel', [rect(3, 2)], piece(700, { width: 10, sale: 'box', boxSize: 51 }));
+  option(pieceResult);
+  assert.ok(pieceResult.warnings.some(x => x.includes('50 unidades')));
+  assert.ok(pieceResult.warnings.some(x => x.includes('más de 6 m')));
+});
+
+test('Una abertura con un lado mayor que el espacio queda marcada', () => {
+  const result = quote('panel', [rect(2, 2, { deductionMethod: 'dimensions', deductionHeight: 3, deductionWidth: '0,5' })],
+    piece(240, { width: 30 }));
+  assert.match(result.entries[0].error, /no caben/);
+});

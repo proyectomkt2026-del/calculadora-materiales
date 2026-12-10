@@ -110,13 +110,15 @@ function standardOptions(type, p, rows, net, factor, warnings) {
   const linear = type === 'linear';
   const { coverage, length, width, directBox } = coverageOf(p, linear ? 'linear' : 'area');
   const byGrid = ['deck', 'panel', 'fence'].includes(type) && Boolean(width);
+  const netOpenings = type === 'panel' && p.sale === 'box' && p.openingMethod === 'net';
   if (type === 'floor' && !directBox && p.sale !== 'box') throw Error('Indica el rendimiento por caja o las unidades por caja.');
   if (directBox && greater(coverage, d(5))) warnings.push('El rendimiento supera los 5 m² por caja. Revisa el dato.');
   if ((length && greater(length, d(6))) || (width && greater(width, d(6))) || (linear && greater(coverage, d(6))))
     warnings.push('Una pieza mide más de 6 m. Revisa la unidad ingresada.');
   if (byGrid && rows.some(row => !row.width)) warnings.push('Los espacios sin dimensiones se estiman por m² netos. Para calcular la cuadrícula, ingresa sus lados.');
   if (byGrid && rows.some(row => row.width && row.net.n && row.deduction.n))
-    warnings.push('La cuadrícula conserva el rectángulo en espacios con aberturas parciales. Revisa dónde quedan los cortes.');
+    warnings.push(netOpenings ? 'Las cajas de los espacios con aberturas se estiman por m² netos. Revisa el despiece antes de vender.'
+      : 'La cuadrícula conserva el rectángulo en espacios con aberturas parciales. Revisa dónde quedan los cortes.');
   if (type === 'panel' && !byGrid) warnings.push('El rendimiento da una estimación por superficie. Ingresa las dimensiones de la pieza para comprobar la cuadrícula y las uniones.');
   if (linear && p.linearMethod !== 'independent' && rows.length > 1)
     warnings.push('El cálculo global supone que puedes aprovechar sobrantes entre tramos.');
@@ -142,7 +144,7 @@ function standardOptions(type, p, rows, net, factor, warnings) {
       let grid = zero;
       let direct = zero;
       for (const row of rows) {
-        if (row.width && row.net.n) {
+        if (row.width && row.net.n && !(netOpenings && row.deduction.n)) {
           const columns = row.width.div(pieceWidth).ceil();
           const lines = row.length.div(pieceLength).ceil();
           const base = columns.mul(lines);
@@ -151,7 +153,7 @@ function standardOptions(type, p, rows, net, factor, warnings) {
           layouts.push({ row, columns, lines, pieceWidth, pieceLength });
           steps.push(row.name + ': ' + ceiling(row.width, pieceWidth, columns) + ' columnas y ' +
             ceiling(row.length, pieceLength, lines) + ' filas. ' + times(columns, lines, base, 'piezas base'));
-        } else if (!row.width) direct = direct.add(row.net);
+        } else if (!row.width || netOpenings) direct = direct.add(row.net);
       }
       count = grid.add(direct.div(coverage)).mul(factor).ceil();
       steps.push('techo((' + fmt(grid) + ' + ' + fmt(direct) + ' ÷ ' + fmt(coverage) + ') × ' + fmt(factor) + ') = ' +
@@ -162,6 +164,11 @@ function standardOptions(type, p, rows, net, factor, warnings) {
         amount(count, directBox ? 'cajas' : 'unidades'));
     }
     const packaged = packaging(count, p, coverage, directBox);
+    if (directBox && rows.some(row => row.deduction.n)) {
+      const before = sum(rows.map(row => row.gross)).mul(factor).div(coverage).ceil();
+      steps.push('Sin descuento: ' + amount(before, 'cajas'));
+      if (before.n === packaged.purchase.n) warnings.push('El descuento baja los m². Al redondear a cajas completas, la cantidad sigue igual.');
+    }
     if (!index && (greater(packaged.boxSize, d(50)))) warnings.push('Ingresaste más de 50 unidades por caja. Revisa el dato.');
     if (!index && !directBox && p.sale === 'box' && greater(coverage.mul(packaged.boxSize), d(5)))
       warnings.push('El rendimiento calculado supera los 5 m² por caja. Revisa las medidas y las unidades por caja.');
@@ -274,7 +281,9 @@ export function calculateProduct({ type, spaces, product: p, waste, prices = {} 
       const piece = metres(p.width, 'el ancho de la pieza', p.unit);
       const gap = metres(p.gap, 'la separación', p.unit, { allowZero: true });
       const counts = rows.map(row => row.net.add(gap).div(piece.add(gap)).ceil());
-      options = [{ purchase: sum(counts), unit: 'unidades', acquired: result.net, accessories: [],
+      if (greater(piece, d(6))) result.warnings.push('Una pieza mide más de 6 m. Revisa la unidad ingresada.');
+      const span = sum(counts.map(count => count.mul(piece.add(gap)).sub(gap)));
+      options = [{ purchase: sum(counts), unit: 'unidades', acquired: span, accessories: [],
         steps: rows.map((row, i) => row.name + ': techo((' + fmt(row.net) + ' + ' + fmt(gap) + ') ÷ (' +
           fmt(piece) + ' + ' + fmt(gap) + ')) = ' + amount(counts[i], 'unidades')) }];
     } else options = standardOptions(type, p, rows, net, factor, result.warnings);
