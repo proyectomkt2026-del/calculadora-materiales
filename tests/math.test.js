@@ -417,3 +417,23 @@ test('KIP valida medidas pendientes, cero y aberturas que superan el espacio', (
   assert.match(quote('surface', [area(20)], byBox(0), 0).errors[0], /mayor que cero/);
   assert.match(quote('surface', [{ ...area(20), deduction: 21 }], byBox(2), 0).entries[0].error, /no puede superar/);
 });
+
+test('KIP separa el formato de venta del rendimiento informado', () => {
+  const unit = option(quote('surface', [area(9)], { ...byPiece('0,5'), sale: 'unit' }, 0));
+  const box = option(quote('surface', [area(9)], { ...byPiece('0,5'), sale: 'box', boxSize: 5 }, 0));
+  const yieldBox = option(quote('surface', [area(9)], { ...byBox('2,5'), sale: 'box' }, 0));
+  equivalent([unit.purchase, box.purchase, box.piecesRequired, box.piecesPacked, yieldBox.purchase],
+    ['18', '4', '18', '20', '4']);
+  assert.equal(unit.unit, 'unidades');
+  assert.equal(box.unit, 'cajas');
+  assert.match(quote('surface', [area(9)], { ...byPiece('0,5'), sale: 'box' }, 0).errors[0], /unidades por caja/);
+});
+
+test('KIP vende tiras sueltas o cajas completas de tiras', () => {
+  const p = { ...byPiece(240), coverageUnit: 'cm', quick: true };
+  const loose = option(quote('linear', [line(60)], p, 0));
+  const boxed = option(quote('linear', [line(60)], { ...p, sale: 'box', boxSize: 10 }, 0));
+  assert.equal(loose.unit, 'tiras');
+  assert.equal(boxed.unit, 'cajas');
+  equivalent([loose.purchase, boxed.purchase, boxed.piecesPacked], ['25', '3', '30']);
+});

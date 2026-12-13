@@ -37,7 +37,8 @@ function packaging(quantity, p, coverage, directBox = false) {
   const purchase = pack ? quantity.div(boxSize).ceil() : quantity;
   const acquired = purchase.mul(boxSize).mul(coverage);
   const steps = pack ? [ceiling(quantity, boxSize, purchase) + ' cajas'] : [];
-  return { purchase, acquired, boxSize, unit: pack || directBox ? 'cajas' : 'unidades', steps };
+  return { purchase, acquired, boxSize, unit: pack || directBox ? 'cajas' : 'unidades', steps,
+    ...(pack ? { piecesRequired: quantity, piecesPacked: purchase.mul(boxSize) } : {}) };
 }
 
 function coverageOf(p, geometry) {
@@ -192,24 +193,25 @@ function standardOptions(type, p, rows, net, factor, warnings) {
     }
     const packaged = packaging(count, p, coverage, directBox);
     let boxComparison;
-    if (directBox && !linear) {
-      const before = sum(rows.map(row => row.gross)).mul(factor).div(coverage).ceil();
+    if (!linear && (directBox || (!byGrid && p.sale === 'box'))) {
+      const boxCoverage = coverage.mul(packaged.boxSize);
+      const before = sum(rows.map(row => row.gross)).mul(factor).div(boxCoverage).ceil();
       const required = net.mul(factor);
       const reason = before.n === packaged.purchase.n && rows.some(row => row.deduction.n) && packaged.purchase.n
         ? amount(packaged.purchase.sub(one), packaged.purchase.n === 2n ? 'caja' : 'cajas') +
-          (packaged.purchase.n === 2n ? ' solo cubre ' : ' solo cubren ') + amount(packaged.purchase.sub(one).mul(coverage), 'm²') +
+          (packaged.purchase.n === 2n ? ' solo cubre ' : ' solo cubren ') + amount(packaged.purchase.sub(one).mul(boxCoverage), 'm²') +
           '. Se necesitan ' + amount(required, 'm²') + ' con la merma aplicada.' : '';
       boxComparison = { before, after: packaged.purchase, reason, required };
       steps.push('Sin descuento: ' + amount(before, 'cajas') + ' / Con descuento: ' + amount(packaged.purchase, 'cajas'));
     }
     if (!index && (greater(packaged.boxSize, d(50)))) warnings.push('Ingresaste más de 50 unidades por caja. Revisa el dato.');
-    if (!index && !directBox && p.sale === 'box' && greater(coverage.mul(packaged.boxSize), d(5)))
+    if (!index && !linear && !directBox && p.sale === 'box' && greater(coverage.mul(packaged.boxSize), d(5)))
       warnings.push('El rendimiento calculado supera los 5 m² por caja. Revisa las medidas y las unidades por caja.');
     const option = { ...packaged, orientation, joins: p.confirmLayout ? endJoins : joins, layouts, boxComparison,
       method: linear ? (p.linearMethod === 'independent' ? 'Por tramo independiente' : 'Global con aprovechamiento de cortes')
         : byGrid && !netOpenings && layouts.length ? 'Distribución por piezas' : 'Estimación por m² netos',
       accessories: [], warnings: [], steps: [...steps, ...packaged.steps] };
-    if (linear && p.quick) option.unit = 'tiras';
+    if (linear && p.quick && option.unit === 'unidades') option.unit = 'tiras';
     if (panel && p.confirmLayout) {
       option.estimated = netOpenings || !p.usefulWidthConfirmed || rows.some(row => !row.width);
       if (!p.usefulWidthConfirmed) option.warnings.push('Confirma el ancho útil de la pieza y el sentido de instalación antes de vender.');

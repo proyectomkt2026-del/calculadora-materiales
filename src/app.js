@@ -35,7 +35,7 @@ function blankItem(type = '') {
   const dimensions = ['deck', 'fence', 'panel', 'divider'].includes(type);
   return { type, spaces: [blankSpace(type)], prices: {},
     product: { method: dimensions ? 'dimensions' : 'yield', unit: 'cm', rollUnit: 'm',
-      spacingUnit: 'm', installation: 'straight', sale: type === 'floor' ? 'box' : 'unit',
+      spacingUnit: 'm', installation: 'straight', sale: ['surface', 'floor'].includes(type) ? 'box' : 'unit',
       yieldUnit: ['surface', 'floor', 'ceramic'].includes(type) ? 'box' : 'piece',
       orientation: 'vertical', linearMethod: 'global', accessories: {}, confirmLayout: true,
       ...(type === 'turf' ? { rollWidths: [], fiber: '', seams: '' } : {}) },
@@ -143,16 +143,16 @@ function renderProduct() {
   if (quick) {
     const inputTitle = linear ? 'Largo de cada tira' : 'Rendimiento (' + (p.yieldUnit === 'box' ? 'm² por caja' : 'm² por pieza') + ')';
     const basic = byYield ? (linear ? sectionFields(input('coverage', inputTitle) + select('coverageUnit', 'Unidad de la tira', units))
-      : radio('yieldUnit', 'El rendimiento viene indicado', [['box', 'Por caja'], ['piece', 'Por pieza']]) +
+      : (p.sale === 'box' ? radio('yieldUnit', '¿Cómo se informa el rendimiento?', [['box', 'm² por caja'], ['piece', 'm² por pieza']]) : '') +
         sectionFields(input('coverage', inputTitle, { full: true }))) : '';
     const advanced = radio('method', 'Datos del producto', [['yield', linear ? 'Largo de la tira' : 'Rendimiento'], ['dimensions', 'Dimensiones de la pieza']]) +
       (byYield ? '' : sectionFields((linear ? '' : input('width', 'Ancho útil de la pieza')) + input('length', 'Largo de la pieza') + unit)) +
-      (!linear && !directBox ? radio('sale', 'Formato de venta', [['unit', 'Por unidad'], ['box', 'Por caja']]) +
-        (p.sale === 'box' ? sectionFields(input('boxSize', 'Unidades por caja')) : '') : '') +
       (!linear && !byYield ? panelOptions(p, radio, select, seamsOptions) : '') +
       (linear ? radio('linearMethod', 'Aprovechamiento de cortes', [['global', 'Global'], ['independent', 'Por tramo independiente']]) +
         sectionFields(input('cornerCount', 'Cantidad de esquinas (opcional)')) : '');
-    $('#product').innerHTML = basic + '<details id="piece-advanced"' + (!byYield ? ' open' : '') +
+    const sale = radio('sale', '¿Cómo se vende el producto?', [['unit', 'Por unidad'], ['box', 'Por caja']]);
+    const packing = p.sale === 'box' && !directBox ? sectionFields(input('boxSize', linear ? 'Tiras por caja' : 'Unidades por caja')) : '';
+    $('#product').innerHTML = sale + basic + packing + '<details id="piece-advanced"' + (!byYield ? ' open' : '') +
       '><summary>Opciones avanzadas del producto</summary>' + advanced + '</details>';
     return;
   }
@@ -359,6 +359,8 @@ function renderOption(result, option) {
     (result.type === 'fence' ? stat('Superficie del cerco', amount(result.gross, 'm²')) : '') +
     (option.direction ? rollQuantities(option).map(([value, name]) => stat(name, amount(value, 'ML'))).join('') : '') +
     (option.boxComparison ? stat('Superficie con merma', amount(option.boxComparison.required, 'm²')) : '') +
+    (option.piecesRequired ? stat('Piezas necesarias', fmt(option.piecesRequired)) +
+      stat('Unidades por caja', fmt(option.boxSize)) + stat('Piezas en las cajas', fmt(option.piecesPacked)) : '') +
     (result.type === 'divider' ? stat('Altura fija de las piezas', '2,40 m') : '') +
     stat(result.type === 'divider' ? 'Ancho teórico con separaciones' : 'Material vendido', amount(option.acquired, option.coverageUnit)) +
     stat('Sobrante estimado', amount(option.surplus, option.coverageUnit)) +
@@ -392,6 +394,8 @@ function quoteText(results, chosen, total) {
     if (result.percentage) lines.push('Merma: ' + fmt(result.percentage) + '%');
     if (option.boxComparison) lines.push(boxText(option), 'Superficie con merma: ' + amount(option.boxComparison.required, 'm²'));
     if (option.boxComparison?.reason) lines.push(option.boxComparison.reason);
+    if (!option.blocked && option.piecesRequired) lines.push('Piezas necesarias: ' + fmt(option.piecesRequired) +
+      ' · ' + fmt(option.boxSize) + ' por caja · ' + fmt(option.piecesPacked) + ' piezas en total');
     if (!option.blocked && option.direction) {
       rollQuantities(option).forEach(([value, name]) => lines.push(name + ': ' + amount(value, 'ML')));
       lines.push('Superficie comprada: ' + amount(option.acquired, 'm²'), ...rollNotes(option));
@@ -511,7 +515,11 @@ $('#calculator').addEventListener('change', event => {
   else {
     const key = target.dataset.field || name.slice('product-'.length);
     const previousUnit = priceUnit(item().type, item().product);
-    item().product[key] = value;
+    const product = item().product;
+    const previousYield = product.yieldUnit;
+    product[key] = value;
+    if (key === 'sale' && value === 'unit' && item().type === 'surface') product.yieldUnit = 'piece';
+    if (previousYield !== product.yieldUnit) product.coverage = '';
     if (previousUnit !== priceUnit(item().type, item().product)) item().prices.product = '';
     item().alternative = null;
   }
