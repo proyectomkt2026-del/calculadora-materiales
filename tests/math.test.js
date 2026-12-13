@@ -353,3 +353,67 @@ test('Aberturas múltiples y zócalo validan campos pendientes y exceso de área
   for (const [space, error] of fixtures)
     assert.match(quote('panel', [space], piece(240, { width: 120 }), 0).entries[0].error, error);
 });
+
+test('KIP 1–3: descuento, redondeo al final, merma y eliminación de una abertura', () => {
+  const material = byBox('2,5');
+  const space = { ...area(20), deduction: 2, extraOpenings: [{ method: 'direct', area: 1 }] };
+  const calc = (data, waste = 0) => quote('surface', [data], material, waste);
+  equivalent([option(calc(area(20))).purchase], ['8']);
+  equivalent([calc(space).net, option(calc(space)).purchase], ['17', '7']);
+  const same = option(calc({ ...area(20), deduction: '0,8' }));
+  equivalent([same.boxComparison.required, same.purchase], ['19,2', '8']);
+  assert.match(same.boxComparison.reason, /7 cajas solo cubren 17,5 m²/);
+  const waste = option(calc(space, 10));
+  equivalent([waste.boxComparison.required, waste.purchase], ['18,7', '8']);
+  equivalent([option(calc({ ...space, extraOpenings: [] }, 10)).boxComparison.required], ['19,8']);
+});
+
+test('KIP 4: distribución de paneles y estimación por el área descontada', () => {
+  const panel = piece(240, { width: 21, confirmLayout: true, usefulWidthConfirmed: true });
+  const grid = option(quote('surface', [rect('2,30', 13)], panel, 0));
+  const net = option(quote('surface', [rect('2,30', 13, { deduction: 2 })], { ...panel, openingMethod: 'net' }, 0));
+  equivalent([grid.purchase, net.purchase], ['62', '56']);
+  assert.equal(grid.method, 'Distribución por piezas');
+  assert.equal(net.estimated, true);
+  assert.match(net.warnings.join(' '), /Revisa el despiece/);
+});
+
+test('KIP 5: cielo requiere uniones en ambos sentidos y bloquea la compra', () => {
+  const p = piece(385, { width: 20, orientation: 'compare', seams: 'no', confirmLayout: true });
+  const result = quote('surface', [rect(5, 5)], p, 0);
+  assert.equal(result.options.length, 2);
+  assert.ok(result.options.every(alternative => alternative.blocked && alternative.joins));
+  assert.ok(result.options.every(alternative => alternative.warnings.some(w => /vertical como horizontal/.test(w))));
+});
+
+test('KIP 6: tiras en centímetros y aprovechamiento de cortes', () => {
+  const p = { ...byPiece(240), coverageUnit: 'cm', quick: true };
+  const spaces = [4, 3, 4, 3].map(value => line(value));
+  equivalent([option(quote('linear', [line(60)], p, 0)).purchase,
+    option(quote('linear', spaces, p, 0)).purchase,
+    option(quote('linear', spaces, { ...p, linearMethod: 'independent' }, 0)).purchase], ['25', '6', '8']);
+});
+
+test('KIP pasto: solo 4 m de stock, sentido fijo o comparado, y juntas', () => {
+  const p = { maxRoll: 10, rollWidths: ['4'], fiber: 'length', seams: 'yes' };
+  const terrain = [rect('5,50', 6)];
+  const single = quote('turf', terrain, p, 0);
+  assert.equal(single.options.length, 1);
+  const result = quote('turf', terrain, { ...p, fiber: 'compare' }, 0);
+  assert.deepEqual(result.options.map(o => o.widthMode), ['4', '4']);
+  const [long, across] = result.options;
+  equivalent([long.layouts[0].strips, long.layouts[0].cut, long.purchase, long.acquired], ['2', '5,5', '11', '44']);
+  equivalent([across.purchase, across.acquired], ['12', '48']);
+  assert.equal(long.layouts[0].strips.n - 1n, 1n);
+  assert.match(quote('turf', [area(33)], p, 0).errors[0], /largo y ancho/);
+  assert.ok(option(quote('turf', terrain, { ...p, seams: '' }, 0)).blocked);
+  const short = option(quote('turf', terrain, { ...p, maxRoll: 5, seams: '' }, 0));
+  assert.ok(short.blocked);
+  assert.match(short.warnings.join(' '), /excede el largo máximo/);
+});
+
+test('KIP valida medidas pendientes, cero y aberturas que superan el espacio', () => {
+  assert.ok(quote('surface', [rect('', 5)], byBox(2), 0).errors.length);
+  assert.match(quote('surface', [area(20)], byBox(0), 0).errors[0], /mayor que cero/);
+  assert.match(quote('surface', [{ ...area(20), deduction: 21 }], byBox(2), 0).entries[0].error, /no puede superar/);
+});

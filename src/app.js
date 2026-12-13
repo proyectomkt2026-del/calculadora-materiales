@@ -36,9 +36,10 @@ function blankItem(type = '') {
   return { type, spaces: [blankSpace(type)], prices: {},
     product: { method: dimensions ? 'dimensions' : 'yield', unit: 'cm', rollUnit: 'm',
       spacingUnit: 'm', installation: 'straight', sale: type === 'floor' ? 'box' : 'unit',
-      yieldUnit: ['floor', 'ceramic'].includes(type) ? 'box' : 'piece',
-      orientation: 'vertical', linearMethod: 'global', accessories: {} },
-    waste: type ? String(suggestedWaste(type, 'straight')) : '', alternative: null };
+      yieldUnit: ['surface', 'floor', 'ceramic'].includes(type) ? 'box' : 'piece',
+      orientation: 'vertical', linearMethod: 'global', accessories: {}, confirmLayout: true,
+      ...(type === 'turf' ? { rollWidths: [], fiber: '', seams: '' } : {}) },
+    waste: type ? '0' : '', alternative: null };
 }
 function reset() {
   nextSpace = 1;
@@ -79,24 +80,30 @@ function renderSpace(space, index) {
     : '<div class="fields dimensions">' + input('deductionHeight', 'Alto de la abertura') +
       input('deductionWidth', 'Ancho de la abertura') + input('deductionUnit', 'Unidad de la abertura', { options: units }) + '</div>';
   const openings = !linear ? (space.extraOpenings ?? []).map((opening, i) =>
-    `<div class="space extra-opening"><div class="space-head"><h3>Abertura adicional ${i + 1}</h3>
+    `<div class="space extra-opening"><div class="space-head"><h3>Abertura ${i + 2}</h3>
       <button type="button" class="remove" data-remove-opening="${i}" aria-label="Eliminar abertura adicional ${i + 1}">${icon('trash')}</button></div>
-      <div class="fields dimensions">${field(scope, 'opening-' + i + '-height', 'Alto', opening.height)}
+      ${sectionFields(field(scope, 'opening-' + i + '-method', 'Cómo ingresar la abertura', opening.method || 'dimensions',
+        { options: [['dimensions', 'Ancho × alto'], ['direct', 'Ingresar m²']] }))}
+      ${opening.method === 'direct' ? sectionFields(field(scope, 'opening-' + i + '-area', 'Área de la abertura (m²)', opening.area))
+        : `<div class="fields dimensions">${field(scope, 'opening-' + i + '-height', 'Alto', opening.height)}
       ${field(scope, 'opening-' + i + '-width', 'Ancho', opening.width)}
-      ${field(scope, 'opening-' + i + '-unit', 'Unidad', opening.unit, { options: units })}</div>
+      ${field(scope, 'opening-' + i + '-unit', 'Unidad', opening.unit, { options: units })}</div>`}
     </div>`).join('') : '';
   return `<article class="space" data-space="${space.id}">
     <div class="space-head"><h3>${linear ? 'Tramo' : divider ? 'Vano' : 'Espacio'} ${index + 1}</h3><output id="net-${scope}"></output>
       <button type="button" class="remove" data-remove-space="${space.id}" aria-label="Eliminar espacio ${index + 1}">${icon('trash')}</button></div>
-    ${['area', 'linear'].includes(geometry) ? group(scope + '-method', 'Forma de ingreso', methods, space.method) : ''}
+    ${(['area', 'linear'].includes(geometry) || type === 'turf') ? group(scope + '-method', 'Forma de ingreso', methods, space.method) : ''}
     ${sectionFields(input('name', 'Nombre del espacio (opcional)', { text: true, full: true, placeholder: 'Ej. Living' }))}
     ${sizes}
     ${divider || type === 'fence' ? '' : `<details data-opening ${space.showDeduction ? 'open' : ''}>
-      <summary>${linear ? 'Descontar puertas, pasos u otros sectores' : 'Descontar puertas, ventanas u otras áreas'}</summary>
+      <summary>${linear ? 'Descontar puertas, pasos u otros sectores' : 'Descontar puertas o ventanas'}</summary>
       ${linear ? '' : group(scope + '-deductionMethod', 'Forma de ingreso del descuento',
         [['direct', 'Ingresar m²'], ['dimensions', 'Calcular alto × ancho'],
           ...(type === 'panel' && rect ? [['corner', 'Banqueta en esquina inferior derecha']] : [])], deductionMethod)}
-      ${deductionFields}${openings}
+      ${linear ? '' : '<p class="section-hint">Descuenta solo la superficie que realmente quedará sin cubrir. Una puerta sobre un piso que se revestirá no se descuenta.</p>'}
+    ${deductionFields}
+      ${linear ? '' : '<button type="button" class="quiet add-opening" data-clear-opening>Quitar primer descuento</button>'}
+      ${openings}
       ${linear ? '' : '<button type="button" class="outline add-opening" data-add-opening>+ Agregar otra abertura</button>'}
       ${type === 'panel' && rect ? sectionFields(input('baseHeight', 'Alto del zócalo en toda la base (' + space.unit + ')',
         { full: true, placeholder: 'Opcional' })) : ''}
@@ -112,10 +119,15 @@ function renderProduct() {
   const select = (key, title, options) => input(key, title, { options });
   const radio = (key, title, options) => group('product-' + key, title, options, p[key]);
   const unit = select('unit', 'Unidad de la pieza', [...units].reverse());
+  const seamsOptions = [['', 'Por confirmar'], ['yes', 'Sí, se permiten'], ['no', 'No se permiten']];
   if (type === 'turf') {
-    $('#product').innerHTML = sectionFields(input('maxRoll', 'Largo máximo del rollo') +
-      select('rollUnit', 'Unidad del largo', units)) +
-      '<p class="section-hint">Se comparan los anchos de 2 m y 4 m en ambos sentidos.</p>';
+    $('#product').innerHTML = '<fieldset class="group"><legend>Anchos de rollo disponibles</legend><div class="choices">' +
+      ['2', '4'].map(width => `<label class="option"><input type="checkbox" data-roll-width="${width}"
+        ${p.rollWidths.includes(width) ? 'checked' : ''}> ${width} m</label>`).join('') + '</div></fieldset>' +
+      sectionFields(input('maxRoll', 'Largo máximo del rollo') + select('rollUnit', 'Unidad del largo', units) +
+        select('fiber', 'Sentido de las fibras', [['', 'Selecciona el sentido'], ['length', 'Franjas en el sentido del largo'],
+          ['width', 'Franjas en el sentido del ancho'], ['compare', 'Puedo instalar en ambos sentidos y compararlos']]) +
+        select('seams', '¿Se permiten empalmes o uniones?', seamsOptions));
     return;
   }
   if (type === 'divider') {
@@ -127,6 +139,23 @@ function renderProduct() {
   const fixedGrid = ['deck', 'fence'].includes(type);
   const byYield = !fixedGrid && p.method === 'yield';
   const directBox = byYield && p.yieldUnit === 'box';
+  const quick = type === 'surface' || type === 'linear';
+  if (quick) {
+    const inputTitle = linear ? 'Largo de cada tira' : 'Rendimiento (' + (p.yieldUnit === 'box' ? 'm² por caja' : 'm² por pieza') + ')';
+    const basic = byYield ? (linear ? sectionFields(input('coverage', inputTitle) + select('coverageUnit', 'Unidad de la tira', units))
+      : radio('yieldUnit', 'El rendimiento viene indicado', [['box', 'Por caja'], ['piece', 'Por pieza']]) +
+        sectionFields(input('coverage', inputTitle, { full: true }))) : '';
+    const advanced = radio('method', 'Datos del producto', [['yield', linear ? 'Largo de la tira' : 'Rendimiento'], ['dimensions', 'Dimensiones de la pieza']]) +
+      (byYield ? '' : sectionFields((linear ? '' : input('width', 'Ancho útil de la pieza')) + input('length', 'Largo de la pieza') + unit)) +
+      (!linear && !directBox ? radio('sale', 'Formato de venta', [['unit', 'Por unidad'], ['box', 'Por caja']]) +
+        (p.sale === 'box' ? sectionFields(input('boxSize', 'Unidades por caja')) : '') : '') +
+      (!linear && !byYield ? panelOptions(p, radio, select, seamsOptions) : '') +
+      (linear ? radio('linearMethod', 'Aprovechamiento de cortes', [['global', 'Global'], ['independent', 'Por tramo independiente']]) +
+        sectionFields(input('cornerCount', 'Cantidad de esquinas (opcional)')) : '');
+    $('#product').innerHTML = basic + '<details id="piece-advanced"' + (!byYield ? ' open' : '') +
+      '><summary>Opciones avanzadas del producto</summary>' + advanced + '</details>';
+    return;
+  }
   let html = fixedGrid ? '' : radio('method', '¿Qué información tienes del producto?',
     [['yield', 'Rendimiento'], ['dimensions', 'Dimensiones de la pieza']]);
   if (type === 'floor') html += sectionFields(select('installation', 'Tipo de instalación',
@@ -143,13 +172,18 @@ function renderProduct() {
   if (!directBox && p.sale === 'box') html += sectionFields(input('boxSize', 'Unidades por caja', { full: true }));
   if (fixedGrid) html += sectionFields(input('spacing', type === 'deck' ? 'Separación entre listones' : 'Separación entre postes') +
     select('spacingUnit', 'Unidad de la separación', units));
-  if (type === 'panel' && !byYield) html += radio('orientation', 'Orientación', [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['compare', 'Comparar ambas']]);
-  if (type === 'panel' && !byYield) html += '<div id="opening-method" hidden>' +
-    group('product-openingMethod', 'Forma de calcular los paneles',
-      [['grid', 'Cuadrícula completa'], ['net', 'Estimar por m² netos totales']], p.openingMethod || 'grid') + '</div>';
+  if (type === 'panel' && !byYield) html += panelOptions(p, radio, select, seamsOptions);
   if (linear) html += radio('linearMethod', 'Método de cálculo', [['global', 'Global'], ['independent', 'Por tramo independiente']]) +
     sectionFields(input('cornerCount', 'Cantidad de esquinas (opcional)'));
   $('#product').innerHTML = html;
+}
+
+function panelOptions(p, radio, select, seamsOptions) {
+  return radio('orientation', 'Sentido de instalación', [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['compare', 'Comparar ambos sentidos']]) +
+    group('product-openingMethod', 'Método', [['grid', 'Distribución por piezas'], ['net', 'Estimación por m² netos']], p.openingMethod || 'grid') +
+    sectionFields(select('seams', '¿Se permiten uniones de piezas?', seamsOptions)) +
+    `<label class="option confirm-width"><input type="checkbox" data-product-toggle="usefulWidthConfirmed"
+      ${p.usefulWidthConfirmed ? 'checked' : ''}> Confirmé el ancho útil y el sentido</label>`;
 }
 
 function renderAccessories() {
@@ -194,25 +228,32 @@ function renderPrices() {
 
 function render() {
   const data = item();
-  const labels = [['', 'Selecciona un tipo de producto'], ...Object.entries(types).map(([key, value]) => [key, value.name])];
+  const advancedProductOpen = $('#piece-advanced')?.open;
+  const labels = [['', 'Sin tipo especializado'], ...Object.entries(types).filter(([key]) => key !== 'surface').map(([key, value]) => [key, value.name])];
   $('#quote-items').innerHTML = '<div class="quote-tabs">' + items.map((entry, index) =>
     `<button type="button" class="outline quote-tab" data-item="${index}" aria-pressed="${index === active}">
       ${index + 1}. ${escape(itemName(entry))}</button>`).join('') +
     '</div><button type="button" class="outline" data-add-item>+ Agregar producto</button>' +
     (items.length > 1 ? '<button type="button" class="quiet" data-remove-item>Quitar este producto</button>' : '');
-  $('#modes').innerHTML = sectionFields(field('quote', 'type', 'Tipo de producto (obligatorio)', data.type, { options: labels, full: true }) + (data.type
-    ? field('quote', 'title', 'Nombre del producto o zona (opcional)', data.title,
-      { full: true, text: true, placeholder: 'Ej. Placa UV · Zona de ducha' }) : ''));
-  $('#quote-type').required = true;
+  const modes = [['dimensions', 'Ingresar dimensiones'], ['direct', 'Ingresar m² directamente'],
+    ['linear', 'Ingresar metros lineales'], ['turf', 'Pasto en rollo']];
+  $('#modes').innerHTML = '<div class="cover-options">' + modes.map(([key, label]) =>
+    `<button type="button" class="outline" data-cover="${key}" aria-pressed="${data.cover === key}">${label}</button>`).join('') + '</div>';
+  $('#advanced-type').innerHTML = sectionFields(field('quote', 'type', 'Cálculo especializado (opcional)',
+    data.type === 'surface' ? '' : data.type, { options: labels, full: true }) + (data.type
+    ? field('quote', 'title', 'Nombre del producto o zona (opcional)', data.title, { full: true, text: true }) : ''));
   ['space-card', 'product-card', 'waste-card', 'price-card'].forEach(id => { $('#' + id).hidden = !data.type; });
   $('#accessory-card').hidden = true;
   if (data.type) {
     $('#spaces').innerHTML = data.spaces.map(renderSpace).join('');
     $('#product-title + p').hidden = true;
     renderProduct();
+    if (advancedProductOpen && $('#piece-advanced')) $('#piece-advanced').open = true;
     $('#waste-card').hidden = data.type === 'divider';
     $('#waste').innerHTML = sectionFields(field('quote', 'waste', 'Merma (%)', data.waste) +
-      `<p class="section-hint">Sugerida ${suggestedWaste(data.type, data.product.installation)}%</p>`);
+      `<div class="waste-suggestions"><button type="button" class="quiet" data-waste-suggest="${data.type === 'surface' ? 5 :
+        suggestedWaste(data.type, data.product.installation)}">Usar ${data.type === 'surface' ? 5 : suggestedWaste(data.type, data.product.installation)}%</button>
+      <button type="button" class="quiet" data-waste-suggest="0">Usar 0%</button></div>`);
     renderAccessories();
     renderPrices();
   }
@@ -228,8 +269,10 @@ function optionName(option) {
 }
 function saleText(option) {
   const unit = option.unit === 'cajas' && option.purchase.n === 1n ? 'caja'
+    : option.unit === 'tiras' && option.purchase.n === 1n ? 'tira'
     : option.unit === 'unidades' && option.purchase.n === 1n ? 'unidad' : option.unit;
-  return 'Vender: ' + amount(option.purchase, unit);
+  if (option.blocked) return 'Falta validar la instalación';
+  return (option.estimated ? 'Estimación: ' : 'Vender: ') + amount(option.purchase, unit);
 }
 function priceText(option) {
   return option.total ? formatCLP(option.total) + (option.pricePartial ? ' (subtotal con IVA)' : ' (IVA incluido)') : '';
@@ -240,7 +283,7 @@ function spaceFeedback(result) {
     const space = item().spaces[index];
     const scope = 'space' + space.id;
     const measured = entry.value;
-    const engaged = ['length', 'width', 'area', 'deduction', 'deductionHeight', 'deductionWidth'].some(key => space[key]);
+    const engaged = ['length', 'width', 'area', 'deduction', 'deductionHeight', 'deductionWidth'].some(key => space[key]) || space.extraOpenings?.length;
     const message = $('#error-' + scope);
     message.hidden = !engaged || !entry.error;
     message.textContent = entry.error || '';
@@ -261,39 +304,72 @@ function spaceFeedback(result) {
   $('#space-total').textContent = result.net ? 'Total neto: ' + amount(result.net, result.unit) : '';
 }
 
+function optionWarnings(result, option) {
+  return [...new Set([...result.warnings, ...(option.warnings || []),
+    ...(option.joins && !option.warnings?.some(warning => warning.includes('Requiere unión')) ? ['Requiere unión de piezas'] : [])])];
+}
+function rollNotes(option) {
+  if (!option.direction) return [];
+  return option.layouts.filter(layout => layout.strips.n).map(layout => {
+    const widths = [[layout.wide, '4 m'], [layout.narrow, '2 m']]
+      .filter(([count]) => count.n).map(([count, width]) => fmt(count) + ' de ' + width).join(' y ');
+    const cuts = layout.segments.n === 1n ? fmt(layout.strips) + ' cortes de ' + amount(layout.cut, 'm')
+      : fmt(layout.segments) + ' cortes por franja: ' + (layout.segments.n - 1n).toLocaleString('es-CL') +
+        ' de ' + amount(option.max, 'm') + ' y uno de ' + amount(layout.last, 'm');
+    const lateral = layout.strips.n - 1n;
+    return layout.row.name + ': ' + amount(layout.strips, 'franjas') + ' (' + widths + '), ' + cuts +
+      '. ' + lateral + (lateral === 1n ? ' unión entre franjas' : ' uniones entre franjas') +
+      (layout.segments.n > 1n ? '. Uniones transversales a intervalos de ' + amount(option.max, 'm') + ' dentro de cada franja' : '') + '.';
+  });
+}
+function rollQuantities(option) {
+  return [[option.ml4, 'Rollo de 4 m'], [option.ml2, 'Rollo de 2 m']].filter(([value]) => value.n);
+}
+function boxText(option) {
+  const comparison = option.boxComparison;
+  return comparison ? 'Sin descuento: ' + amount(comparison.before, 'cajas') + ' / Con descuento: ' +
+    amount(comparison.after, 'cajas') : '';
+}
 function renderAlternatives(result, option) {
   if (result.options.length < 2) return '';
   return `<div class="alternatives"><div class="label-text"><label for="alternative">Alternativa para la cotización</label></div>
     <div class="field"><select id="alternative">${result.options.map((candidate, index) =>
       `<option value="${index}" ${candidate === option ? 'selected' : ''}>${escape(optionName(candidate))} ·
-        ${escape(candidate.direction ? amount(candidate.acquired, 'm²') : amount(candidate.purchase, candidate.unit))}
+        ${escape(candidate.blocked ? 'requiere validar uniones' : candidate.direction ? amount(candidate.acquired, 'm²') : amount(candidate.purchase, candidate.unit))}
         ${candidate.recommended ? ' · menor m²' : ''}</option>`).join('')}</select></div>
     <details id="alternatives"><summary>Comparar alternativas</summary><dl class="stats">${result.options.map(candidate =>
-      stat(optionName(candidate) + (candidate.recommended ? ' · menor m²' : ''), candidate.direction
+      stat(optionName(candidate) + (candidate.recommended ? ' · menor m²' : ''), candidate.blocked ? 'Requiere unión de piezas · sin cantidad definitiva' : candidate.direction
         ? amount(candidate.acquired, 'm²') + ' · ' + amount(candidate.purchase, 'ML') + ' · cinta ' + amount(candidate.accessories[0].quantity, 'ML')
         : amount(candidate.purchase, candidate.unit) + (candidate.joins ? ' · requiere unión' : ''))).join('')}</dl></details></div>`;
 }
 
 function renderOption(result, option) {
+  const warnings = optionWarnings(result, option);
   let html = '<div class="purchase"><strong>' + escape(saleText(option)) + '</strong>' +
-    (optionName(option) ? '<span>' + escape(optionName(option)) + '</span>' : '') + '</div>';
+    (optionName(option) ? '<span>' + escape(optionName(option)) + '</span>' : '') +
+    (option.method ? '<span>' + escape(option.method) + '</span>' : '') + '</div>';
+  if (warnings.length) html += '<ul class="warnings">' + list(warnings) + '</ul>';
+  if (option.blocked) return html + renderAlternatives(result, option) +
+    (option.direction ? '<ul class="operations">' + list(rollNotes(option)) + '</ul>' : '');
+  if (option.boxComparison) html += '<p class="box-comparison"><strong>' + escape(boxText(option)) + '</strong>' +
+    (option.boxComparison.reason ? '<br>' + escape(option.boxComparison.reason) : '') + '</p>';
   const measuredLabel = result.unit === 'm²' ? 'Superficie a cubrir' : result.type === 'divider' ? 'Ancho del vano' : 'Longitud a cubrir';
   html += '<dl class="stats">' + stat(measuredLabel, amount(result.net, result.unit)) +
     (result.type === 'divider' ? '' : stat('Merma adicional', fmt(result.percentage) + '%')) +
     (result.type === 'fence' ? stat('Superficie del cerco', amount(result.gross, 'm²')) : '') +
-    (option.direction ? stat('Rollo de 4 m', amount(option.ml4, 'ML')) + stat('Rollo de 2 m', amount(option.ml2, 'ML')) : '') +
+    (option.direction ? rollQuantities(option).map(([value, name]) => stat(name, amount(value, 'ML'))).join('') : '') +
+    (option.boxComparison ? stat('Superficie con merma', amount(option.boxComparison.required, 'm²')) : '') +
     (result.type === 'divider' ? stat('Altura fija de las piezas', '2,40 m') : '') +
     stat(result.type === 'divider' ? 'Ancho teórico con separaciones' : 'Material vendido', amount(option.acquired, option.coverageUnit)) +
     stat('Sobrante estimado', amount(option.surplus, option.coverageUnit)) +
     option.accessories.map(accessory => stat(accessory.name, amount(accessory.quantity, accessory.unit))).join('') +
     (option.total ? stat('Total de este producto', priceText(option)) : '') + '</dl>';
   const details = result.entries.map(({ value }) => value.name + ': ' + value.detail);
+  if (option.direction) html += '<ul class="operations">' + list(rollNotes(option)) + '</ul>';
   html += renderAlternatives(result, option);
   html += '<details id="math-steps"><summary>¿Cómo se calculó?</summary><ol class="operations">' +
     list([...details, ...option.steps.map(step => step.replaceAll('techo(', 'redondear hacia arriba ('))]) +
     '</ol></details>';
-  const warnings = [...result.warnings, ...(option.joins ? ['Requiere unión de piezas'] : [])];
-  if (warnings.length) html += '<ul class="warnings">' + list(warnings) + '</ul>';
   if (option.layouts?.some(layout => layout.columns)) html += '<details id="schemes"><summary>Ver esquemas orientativos</summary>' +
     option.layouts.map((layout, index) => layout.columns
       ? `<figure class="diagram"><canvas width="330" height="48" data-diagram="${index}" role="img" aria-label="Cuadrícula de ${escape(layout.row.name)}"></canvas><figcaption>${escape(layout.row.name)} · ${fmt(layout.columns)} × ${fmt(layout.lines)}</figcaption></figure>` : '').join('') + '</details>';
@@ -301,18 +377,30 @@ function renderOption(result, option) {
 }
 
 function quoteText(results, chosen, total) {
-  const lines = ['Cotización de materiales'];
+  const unfinished = chosen.some(option => !option || option.blocked || option.estimated);
+  const lines = [unfinished ? 'Borrador de materiales · partidas pendientes de validar' : 'Cotización de materiales'];
   results.forEach((result, index) => {
     const option = chosen[index];
-    if (!option) return;
-    lines.push('', itemName(items[index]) + (optionName(option) ? ' · ' + optionName(option) : ''),
-      ...result.entries.map(({ value }) => value.name + ': ' + value.detail), saleText(option));
-    if (option.direction) lines.push('Rollo de 4 m: ' + amount(option.ml4, 'ML') + ' · Rollo de 2 m: ' + amount(option.ml2, 'ML'));
-    option.accessories.forEach(accessory => lines.push(accessory.name + ': ' + amount(accessory.quantity, accessory.unit)));
-    if (option.joins) lines.push('Requiere unión de piezas');
+    lines.push('', itemName(items[index]) + (option && optionName(option) ? ' · ' + optionName(option) : ''));
+    if (!option) {
+      lines.push('Pendiente: ' + (result.errors.join(' ') || 'Completa los datos de la partida.'));
+      result.entries.filter(entry => entry.error).forEach(entry => lines.push(entry.error));
+      return;
+    }
+    lines.push(...result.entries.map(({ value }) => value.name + ': ' + value.detail), saleText(option));
+    if (option.method) lines.push('Método: ' + option.method);
+    if (result.percentage) lines.push('Merma: ' + fmt(result.percentage) + '%');
+    if (option.boxComparison) lines.push(boxText(option), 'Superficie con merma: ' + amount(option.boxComparison.required, 'm²'));
+    if (option.boxComparison?.reason) lines.push(option.boxComparison.reason);
+    if (!option.blocked && option.direction) {
+      rollQuantities(option).forEach(([value, name]) => lines.push(name + ': ' + amount(value, 'ML')));
+      lines.push('Superficie comprada: ' + amount(option.acquired, 'm²'), ...rollNotes(option));
+    }
+    if (!option.blocked) option.accessories.forEach(accessory => lines.push(accessory.name + ': ' + amount(accessory.quantity, accessory.unit)));
+    optionWarnings(result, option).forEach(warning => lines.push('Aviso: ' + warning));
     if (option.total) lines.push(priceText(option));
   });
-  if (total.total) lines.push('', (total.partial ? 'Subtotal general' : 'Total general') + ' con IVA: ' + formatCLP(total.total));
+  if (total.total) lines.push('', (total.partial || unfinished ? 'Subtotal general' : 'Total general') + ' con IVA: ' + formatCLP(total.total));
   return lines.join('\n');
 }
 
@@ -328,13 +416,13 @@ function update() {
   if (item().type) spaceFeedback(result);
   const openingMethod = $('#opening-method');
   if (openingMethod) openingMethod.hidden = !result.entries.some(({ value }) => value?.width && value.net.n && value.partialDeduction.n);
-  const total = quoteTotal(chosen);
+  const total = quoteTotal(chosen.map(option => option?.blocked ? null : option));
   const open = ['math-steps', 'alternatives', 'schemes'].filter(id => $('#' + id)?.open);
   const alternativeFocused = document.activeElement?.id === 'alternative';
-  const output = option ? renderOption(result, option) : '<div class="empty"><h3>' + (item().type ? 'Completa los datos' : 'Selecciona un producto') +
-    '</h3><p>' + escape(result.errors.join(' ') || 'Elige un tipo de producto para empezar la cotización.') + '</p></div>';
+  const output = option ? renderOption(result, option) : '<div class="empty"><h3>' + (item().type ? 'Completa los datos' : 'Elige qué necesitas cubrir') +
+    '</h3><p>' + escape(result.errors.join(' ') || 'Selecciona cómo quieres ingresar las medidas.') + '</p></div>';
   const quoteOverview = items.length > 1 ? '<dl class="stats quote-summary">' + items.map((entry, index) =>
-    stat((index + 1) + '. ' + itemName(entry), chosen[index]
+    stat((index + 1) + '. ' + itemName(entry), chosen[index]?.blocked ? 'Pendiente de validar' : chosen[index]
       ? amount(chosen[index].purchase, chosen[index].unit) + (chosen[index].total ? ' · ' + priceText(chosen[index]) : '')
       : 'Por completar')).join('') + '</dl>' : '';
   $('#output').innerHTML = output + quoteOverview + (total.total
@@ -347,6 +435,8 @@ function update() {
     drawDiagram(canvas, layout.row, layout);
   });
   $('#copy').disabled = !chosen.some(Boolean);
+  $('#copy').textContent = chosen.some(option => !option || option.blocked || option.estimated) && !$('#copy').disabled
+    ? 'Copiar borrador para WhatsApp' : 'Copiar para WhatsApp';
   copiedText = $('#copy').disabled ? '' : quoteText(results, chosen, total);
   $('#feedback').textContent = '';
   $('#copy-fallback').replaceChildren();
@@ -358,14 +448,21 @@ function rememberDisclosures() {
     if (space) space.showDeduction = article.querySelector('[data-opening]')?.open;
   });
 }
-function changeProductType(type) {
+function changeProductType(type, cover) {
   items[active] = blankItem(type);
+  if (cover) {
+    item().cover = cover;
+    if (cover === 'linear') item().product.quick = true;
+    item().waste = '0';
+    if (cover === 'direct') item().spaces[0].method = 'direct';
+  }
   render();
-  $('#quote-type').focus();
+  if (cover) document.querySelector('[data-cover="' + cover + '"]').focus();
+  else $('#quote-type').focus();
 }
 function setSpaceField(article, key, value) {
   const space = item().spaces.find(entry => entry.id === Number(article.dataset.space));
-  const extra = /^opening-(\d+)-(height|width|unit)$/.exec(key);
+  const extra = /^opening-(\d+)-(height|width|unit|area|method)$/.exec(key);
   if (extra) space.extraOpenings[Number(extra[1])][extra[2]] = value;
   else {
     space[key] = value;
@@ -381,7 +478,6 @@ $('#calculator').addEventListener('input', event => {
   else if (key === 'title') item().title = target.value;
   else if (key === 'waste') {
     item().waste = target.value;
-    item().customWaste = true;
   } else if (target.id.startsWith('price-')) item().prices[key] = target.value;
   else item().product[key] = target.value;
   dirty = true;
@@ -406,20 +502,26 @@ $('#calculator').addEventListener('change', event => {
   if (article) {
     const space = item().spaces.find(entry => entry.id === Number(article.dataset.space));
     setSpaceField(article, target.dataset.field || name.slice(('space' + space.id + '-').length), value);
-  } else if (target.dataset.accessory) item().product.accessories[target.dataset.accessory] = target.checked;
+  } else if (target.dataset.rollWidth) {
+    const widths = item().product.rollWidths;
+    item().product.rollWidths = target.checked ? [...widths, target.dataset.rollWidth] : widths.filter(width => width !== target.dataset.rollWidth);
+    item().alternative = null;
+  } else if (target.dataset.productToggle) item().product[target.dataset.productToggle] = target.checked;
+  else if (target.dataset.accessory) item().product.accessories[target.dataset.accessory] = target.checked;
   else {
     const key = target.dataset.field || name.slice('product-'.length);
     const previousUnit = priceUnit(item().type, item().product);
     item().product[key] = value;
     if (previousUnit !== priceUnit(item().type, item().product)) item().prices.product = '';
-    if (key === 'installation' && !item().customWaste) item().waste = String(suggestedWaste(item().type, value));
     item().alternative = null;
   }
   render();
   const replacement = target.id ? document.getElementById(target.id) : target.dataset.accessory
     ? document.querySelector('[data-accessory="' + target.dataset.accessory + '"]')
     : [...document.getElementsByName(name)].find(control => control.value === value);
-  replacement?.focus({ preventScroll: true });
+  const checkbox = target.dataset.rollWidth ? document.querySelector('[data-roll-width="' + target.dataset.rollWidth + '"]')
+    : target.dataset.productToggle ? document.querySelector('[data-product-toggle="' + target.dataset.productToggle + '"]') : null;
+  (replacement || checkbox)?.focus({ preventScroll: true });
 });
 $('#output').addEventListener('change', event => {
   if (event.target.id !== 'alternative') return;
@@ -429,12 +531,40 @@ $('#output').addEventListener('change', event => {
 $('#calculator').addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if ('addOpening' in button.dataset || 'removeOpening' in button.dataset) {
+  if ('cover' in button.dataset) {
+    const cover = button.dataset.cover;
+    if (item().cover === cover) return;
+    const type = cover === 'linear' || cover === 'turf' ? cover : 'surface';
+    rememberDisclosures();
+    if (item().type === 'surface' && type === 'surface') {
+      item().cover = cover;
+      if (item().spaces.length) item().spaces[0].method = cover;
+      render();
+      document.querySelector('[data-cover="' + cover + '"]').focus();
+    } else {
+      if (item().type && item().spaces.some(space => space.length || space.width || space.area) &&
+        !window.confirm('¿Cambiar el modo y limpiar los datos de esta partida?')) return;
+      changeProductType(type, cover);
+    }
+    dirty = true;
+    return;
+  }
+  if ('wasteSuggest' in button.dataset) {
+    item().waste = button.dataset.wasteSuggest;
+    dirty = true;
+    $('#quote-waste').value = item().waste;
+    update();
+    return;
+  }
+  if ('addOpening' in button.dataset || 'removeOpening' in button.dataset || 'clearOpening' in button.dataset) {
     rememberDisclosures();
     const space = item().spaces.find(entry => entry.id === Number(button.closest('[data-space]').dataset.space));
     space.extraOpenings ??= [];
-    if ('addOpening' in button.dataset) space.extraOpenings.push({ unit: 'm' });
-    else space.extraOpenings.splice(Number(button.dataset.removeOpening), 1);
+    if ('addOpening' in button.dataset) space.extraOpenings.push({ unit: 'm', method: 'dimensions' });
+    else if ('removeOpening' in button.dataset) space.extraOpenings.splice(Number(button.dataset.removeOpening), 1);
+    else {
+      for (const key of ['deduction', 'deductionWidth', 'deductionHeight']) delete space[key];
+    }
     dirty = true;
     render();
     if ('addOpening' in button.dataset) $('#space' + space.id + '-opening-' + (space.extraOpenings.length - 1) + '-height').focus();
@@ -453,7 +583,11 @@ $('#calculator').addEventListener('click', event => {
     items.splice(active, 1);
     active = Math.min(active, items.length - 1);
   } else if (removeSpace) item().spaces = item().spaces.filter(space => space.id !== Number(removeSpace));
-  else item().spaces.push(blankSpace(item().type));
+  else {
+    const space = blankSpace(item().type);
+    if (item().cover === 'direct') space.method = 'direct';
+    item().spaces.push(space);
+  }
   if (index === undefined) dirty = true;
   render();
   if (button.id === 'add') $('#space' + item().spaces.at(-1).id + '-name').focus();
@@ -463,8 +597,10 @@ $('#calculator').addEventListener('click', event => {
 $('#clear').addEventListener('click', () => {
   if (dirty && !window.confirm('¿Quieres limpiar la cotización y borrar los datos ingresados?')) return;
   reset();
+  $('#product').replaceChildren();
+  $('#calculator').querySelectorAll('details[open]').forEach(details => { details.open = false; });
   render();
-  $('#quote-type').focus();
+  $('#modes button').focus();
 });
 $('#copy').addEventListener('click', async () => {
   const text = copiedText;

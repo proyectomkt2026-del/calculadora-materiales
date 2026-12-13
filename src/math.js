@@ -98,6 +98,13 @@ export function measure(space, mode, index = 0) {
   }
   if (area) for (const [i, opening] of (space.extraOpenings ?? []).entries()) {
     const field = 'opening-' + i + '-';
+    if (opening.method === 'direct') {
+      const area = input(field + 'area', 'los m² de la abertura ' + (i + 2), {}, opening.area);
+      deduction = deduction.add(area);
+      deductionFormula += ' (abertura ' + (i + 2) + ': ' + fmt(area) + ' m²)';
+      deductionField = field + 'area';
+      continue;
+    }
     const divisor = opening.unit === 'cm' ? hundred : one;
     const height = input(field + 'height', 'el alto de la abertura ' + (i + 2), {}, opening.height).div(divisor);
     const openingWidth = input(field + 'width', 'el ancho de la abertura ' + (i + 2), {}, opening.width).div(divisor);

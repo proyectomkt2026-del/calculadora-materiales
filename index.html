@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
-  <title>Calculadora de Materiales</title>
+  <title>Calculadora de Materiales · KIP</title>
   <link rel="stylesheet" href="./src/styles.css">
   <script type="module" src="./src/app.js"></script>
 </head>
@@ -17,15 +17,14 @@
   </header>
   <main class="frame">
     <div class="intro">
-      <p class="eyebrow">HERRAMIENTA DE VENTAS</p>
+      <p class="eyebrow">KIP · HERRAMIENTA DE VENTAS</p>
       <h1>Calculadora de Materiales</h1>
       <p>Calcula materiales y accesorios para uno o más productos en la misma cotización.</p>
     </div>
     <div class="workspace">
       <form id="calculator" autocomplete="off" novalidate>
         <section class="card" aria-labelledby="mode-title">
-          <div class="section-head"><span class="step" data-icon="layers"></span><div><h2 id="mode-title">Tipo de producto</h2><p>Selecciona el material que quieres calcular.</p></div></div>
-          <div id="quote-items" class="space-footer"></div>
+          <div class="section-head"><span class="step" data-icon="layers"></span><div><h2 id="mode-title">¿Qué necesitas cubrir?</h2></div></div>
           <div id="modes"></div>
         </section>
         <section class="card" id="space-card" aria-labelledby="spaces-title" hidden>
@@ -34,13 +33,17 @@
           <div class="space-footer"><button class="outline" type="button" id="add"><span data-icon="plus"></span> Agregar espacio</button><span id="space-total"></span></div>
         </section>
         <section class="card" id="product-card" aria-labelledby="product-title" hidden>
-          <div class="section-head"><span class="step" data-icon="box"></span><div><h2 id="product-title">Información del producto</h2><p>¿Qué información tienes del producto?</p></div></div>
+          <div class="section-head"><span class="step" data-icon="box"></span><div><h2 id="product-title">¿Qué dato tienes del producto?</h2><p hidden></p></div></div>
           <div id="product"></div>
         </section>
         <section class="card" id="waste-card" aria-labelledby="waste-title" hidden>
-          <div class="section-head"><span class="step" data-icon="percent"></span><div><h2 id="waste-title">Merma adicional</h2><p>Puedes cambiar el porcentaje sugerido.</p></div></div>
+          <div class="section-head"><span class="step" data-icon="percent"></span><div><h2 id="waste-title">Merma adicional</h2><p>Agrega un porcentaje si necesitas material extra.</p></div></div>
           <div id="waste"></div>
         </section>
+        <details class="card advanced-card" id="quote-advanced">
+          <summary>Opciones avanzadas</summary>
+          <div id="advanced-type"></div>
+          <div id="quote-items" class="space-footer"></div>
         <section class="card" id="accessory-card" aria-labelledby="accessory-title" hidden>
           <details class="optional-section">
             <summary id="accessory-title">Agregar accesorios</summary>
@@ -54,6 +57,7 @@
             <div id="prices"></div>
           </details>
         </section>
+        </details>
         <a class="outline mobile-results" href="#results-title">Ir al resultado</a>
       </form>
       <aside aria-labelledby="results-title" class="results">

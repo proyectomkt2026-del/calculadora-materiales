@@ -13,6 +13,7 @@ const times = (a, b, result, unit) => fmt(a) + ' × ' + fmt(b) + ' = ' + amount(
 const ceiling = (a, b, result) => 'techo(' + fmt(a) + ' ÷ ' + fmt(b) + ') = ' + fmt(result);
 
 export const types = {
+  surface: { name: 'Superficie', waste: 0, geometry: 'area' },
   floor: { name: 'Piso', waste: 10, geometry: 'area' },
   tile: { name: 'Baldosa deck', waste: 5, geometry: 'area' },
   deck: { name: 'Deck de tablas', waste: 10, geometry: 'rectangle' },
@@ -42,7 +43,7 @@ function packaging(quantity, p, coverage, directBox = false) {
 function coverageOf(p, geometry) {
   if (p.method === 'yield') {
     const box = p.yieldUnit === 'box';
-    return { coverage: read(p.coverage, box ? 'el rendimiento por caja' : 'el rendimiento por pieza'), directBox: box };
+    return { coverage: geometry === 'linear' ? metres(p.coverage, 'el largo de la tira', p.coverageUnit) : read(p.coverage, box ? 'el rendimiento por caja' : 'el rendimiento por pieza'), directBox: box };
   }
   const length = metres(p.length, 'el largo de la pieza', p.unit);
   const width = geometry === 'linear' ? null : metres(p.width, 'el ancho útil de la pieza', p.unit);
@@ -129,9 +130,10 @@ function accessoriesFor(type, option, rows, net, p) {
 
 function standardOptions(type, p, rows, net, factor, warnings) {
   const linear = type === 'linear';
+  const panel = type === 'panel' || (type === 'surface' && p.method === 'dimensions');
   const { coverage, length, width, directBox } = coverageOf(p, linear ? 'linear' : 'area');
-  const byGrid = ['deck', 'panel', 'fence'].includes(type) && Boolean(width);
-  const netOpenings = type === 'panel' && p.openingMethod === 'net';
+  const byGrid = (panel || ['deck', 'fence'].includes(type)) && Boolean(width);
+  const netOpenings = panel && p.openingMethod === 'net';
   if (type === 'floor' && !directBox && p.sale !== 'box') throw Error('Indica el rendimiento por caja o las unidades por caja.');
   if (directBox && greater(coverage, d(5))) warnings.push('El rendimiento supera los 5 m² por caja. Revisa el dato.');
   if ((length && greater(length, d(6))) || (width && greater(width, d(6))) || (linear && greater(coverage, d(6))))
@@ -140,16 +142,17 @@ function standardOptions(type, p, rows, net, factor, warnings) {
   if (byGrid && rows.some(row => row.width && row.net.n && row.partialDeduction.n))
     warnings.push(netOpenings ? 'La cantidad de paneles se estima por los m² netos totales. Revisa el despiece antes de vender.'
       : 'La cuadrícula conserva el rectángulo en espacios con aberturas parciales. Revisa dónde quedan los cortes.');
-  if (type === 'panel' && !byGrid) warnings.push('El rendimiento da una estimación por superficie. Ingresa las dimensiones de la pieza para comprobar la cuadrícula y las uniones.');
+  if (panel && !byGrid) warnings.push('El rendimiento da una estimación por superficie. Ingresa las dimensiones de la pieza para comprobar la cuadrícula y las uniones.');
   if (linear && p.linearMethod !== 'independent' && rows.length > 1)
     warnings.push('El cálculo global supone que puedes aprovechar sobrantes entre tramos.');
 
-  const directions = type === 'panel' && byGrid
+  const directions = panel && byGrid
     ? (p.orientation === 'compare' ? ['vertical', 'horizontal'] : [p.orientation || 'vertical']) : [''];
   return directions.map((orientation, index) => {
     const steps = [];
     let count;
     let joins = false;
+    let endJoins = false;
     const layouts = [];
     if (linear) {
       const corners = read(p.cornerCount, 'la cantidad de esquinas', { optional: true, allowZero: true, integer: true });
@@ -165,7 +168,10 @@ function standardOptions(type, p, rows, net, factor, warnings) {
       let grid = zero;
       let direct = zero;
       for (const row of rows) {
-        if (type === 'panel' && row.width && row.net.n && greater(row.coveredLength, pieceLength)) joins = true;
+        if (panel && row.width && row.net.n) {
+          if (greater(row.coveredLength, pieceLength)) joins = true;
+          if (greater(orientation === 'horizontal' ? row.width : row.coveredLength, length)) endJoins = true;
+        }
         if (row.width && row.net.n && !netOpenings) {
           const columns = row.width.div(pieceWidth).ceil();
           const lines = row.coveredLength.div(pieceLength).ceil();
@@ -185,26 +191,58 @@ function standardOptions(type, p, rows, net, factor, warnings) {
         amount(count, directBox ? 'cajas' : 'unidades'));
     }
     const packaged = packaging(count, p, coverage, directBox);
-    if (directBox && rows.some(row => row.deduction.n)) {
+    let boxComparison;
+    if (directBox && !linear) {
       const before = sum(rows.map(row => row.gross)).mul(factor).div(coverage).ceil();
-      steps.push('Sin descuento: ' + amount(before, 'cajas'));
-      if (before.n === packaged.purchase.n) warnings.push('El descuento baja los m². Al redondear a cajas completas, la cantidad sigue igual.');
+      const required = net.mul(factor);
+      const reason = before.n === packaged.purchase.n && rows.some(row => row.deduction.n) && packaged.purchase.n
+        ? amount(packaged.purchase.sub(one), packaged.purchase.n === 2n ? 'caja' : 'cajas') +
+          (packaged.purchase.n === 2n ? ' solo cubre ' : ' solo cubren ') + amount(packaged.purchase.sub(one).mul(coverage), 'm²') +
+          '. Se necesitan ' + amount(required, 'm²') + ' con la merma aplicada.' : '';
+      boxComparison = { before, after: packaged.purchase, reason, required };
+      steps.push('Sin descuento: ' + amount(before, 'cajas') + ' / Con descuento: ' + amount(packaged.purchase, 'cajas'));
     }
     if (!index && (greater(packaged.boxSize, d(50)))) warnings.push('Ingresaste más de 50 unidades por caja. Revisa el dato.');
     if (!index && !directBox && p.sale === 'box' && greater(coverage.mul(packaged.boxSize), d(5)))
       warnings.push('El rendimiento calculado supera los 5 m² por caja. Revisa las medidas y las unidades por caja.');
-    const option = { ...packaged, orientation, joins, layouts, accessories: [], steps: [...steps, ...packaged.steps] };
+    const option = { ...packaged, orientation, joins: p.confirmLayout ? endJoins : joins, layouts, boxComparison,
+      method: linear ? (p.linearMethod === 'independent' ? 'Por tramo independiente' : 'Global con aprovechamiento de cortes')
+        : byGrid && !netOpenings && layouts.length ? 'Distribución por piezas' : 'Estimación por m² netos',
+      accessories: [], warnings: [], steps: [...steps, ...packaged.steps] };
+    if (linear && p.quick) option.unit = 'tiras';
+    if (panel && p.confirmLayout) {
+      option.estimated = netOpenings || !p.usefulWidthConfirmed || rows.some(row => !row.width);
+      if (!p.usefulWidthConfirmed) option.warnings.push('Confirma el ancho útil de la pieza y el sentido de instalación antes de vender.');
+      if (netOpenings || rows.some(row => row.partialDeduction.n))
+        option.warnings.push(netOpenings ? 'Estimación por m² netos. El área descontada no confirma qué piezas se pueden ahorrar. Revisa el despiece.'
+          : 'La abertura baja los m² netos. Sin su posición no se puede asegurar que libere una pieza completa.');
+      if (byGrid && rows.some(row => row.width && row.net.n && greater(row.width, length) && greater(row.coveredLength, length)))
+        option.warnings.push('Las medidas requieren uniones tanto en sentido vertical como horizontal.');
+      if (endJoins) {
+        option.warnings.push(p.seams === 'yes' ? 'Requiere unión de piezas en el sentido elegido.'
+          : p.seams === 'no' ? 'Requiere unión de piezas y este producto no admite uniones.'
+            : 'Requiere unión de piezas. Confirma si el producto las admite.');
+        option.blocked = p.seams !== 'yes';
+      }
+    }
     accessoriesFor(type, option, rows, net, p);
     return option;
   });
 }
 
 function turfOptions(rows, p, factor, warnings) {
+  const restricted = Array.isArray(p.rollWidths);
+  if (rows.some(row => !row.width || !row.length)) throw Error('Ingresa largo y ancho del terreno. Los m² por sí solos no permiten calcular los cortes.');
+  const modes = restricted ? ['4', '2', 'mixed'].filter(mode => mode === 'mixed'
+    ? p.rollWidths.includes('2') && p.rollWidths.includes('4') : p.rollWidths.includes(mode)) : ['4', '2', 'mixed'];
+  if (!modes.length) throw Error('Selecciona al menos un ancho de rollo disponible.');
+  if (restricted && !['length', 'width', 'compare'].includes(p.fiber)) throw Error('Indica el sentido de las fibras.');
+  const directions = !restricted || p.fiber === 'compare' ? ['length', 'width'] : [p.fiber];
   const max = metres(p.maxRoll, 'el largo máximo del rollo', p.rollUnit);
   if (rows.some(row => row.net.n && row.deduction.n)) warnings.push('Las aberturas parciales mantienen las franjas completas. Revisa su ubicación antes de vender.');
   const options = [];
-  for (const direction of ['length', 'width']) {
-    for (const widthMode of ['4', '2', 'mixed']) {
+  for (const direction of directions) {
+    for (const widthMode of modes) {
       const layouts = rows.map(row => {
         const cut = direction === 'length' ? row.length : row.width;
         const across = direction === 'length' ? row.width : row.length;
@@ -240,11 +278,22 @@ function turfOptions(rows, p, factor, warnings) {
       addAccessory(option, 'tape', 'Cinta de unión', tape, 'ML', layouts.map(x =>
         x.row.name + ' (' + (x.strips.n ? '(' + fmt(x.strips) + ' − 1) × ' + fmt(x.cut) : '0') +
         ' = ' + amount(x.tape, 'ML') + ')').join(' + '));
+      option.method = 'Por franjas, sin reutilizar recortes';
+      option.warnings = [];
+      const transverse = layouts.some(layout => greater(layout.segments, one));
+      const lateral = layouts.some(layout => greater(layout.strips, one));
+      if (restricted && (transverse || lateral) && p.seams !== 'yes') {
+        option.blocked = true;
+        option.warnings.push(p.seams === 'no' ? 'El montaje necesita uniones y la instalación no las admite.'
+          : 'Confirma que la instalación admite las uniones antes de cotizar.');
+      }
+      if (transverse) option.warnings.push('El corte excede el largo máximo del rollo. Valida los empalmes transversales antes de cotizar.');
       options.push(option);
     }
   }
-  const best = options.reduce((selected, option, index) => greater(options[selected].acquired, option.acquired) ? index : selected, 0);
-  options[best].recommended = true;
+  const allowed = options.filter(option => !option.blocked);
+  const best = allowed.reduce((selected, option) => !selected || greater(selected.acquired, option.acquired) ? option : selected, null);
+  if (best) best.recommended = true;
   if (options.some(option => option.layouts.some(layout => greater(layout.segments, one))))
     warnings.push('Algunas franjas necesitan cortes adicionales por el largo máximo del rollo. Confirma la cinta extra para las uniones transversales.');
   return options;
@@ -276,7 +325,7 @@ export function calculateProduct({ type, spaces, product: p, waste, prices = {} 
   result.unit = type === 'fence' ? 'ML' : geometry === 'width' ? 'm' : spaceMode === 'linear' ? 'ML' : 'm²';
   for (const [index, space] of spaces.entries()) {
     try {
-      if (geometry === 'rectangle' && space.method !== 'dimensions') throw Error('Ingresa las dos medidas del espacio.');
+      if (geometry === 'rectangle' && type !== 'turf' && space.method !== 'dimensions') throw Error('Ingresa las dos medidas del espacio.');
       result.entries.push({ value: measure(space, spaceMode, index) });
     } catch (error) {
       result.entries.push({ error: error.message, field: error.field });
@@ -312,7 +361,7 @@ export function calculateProduct({ type, spaces, product: p, waste, prices = {} 
       // Las tablas de cerco cubren superficie; el largo del cerco se informa por separado.
       option.coverageUnit = type === 'fence' ? 'm²' : result.unit;
       option.surplus = option.acquired.sub(net);
-      priceOption(option, prices, type);
+      if (!option.blocked) priceOption(option, prices, type);
     }
     result.options = options;
   } catch (error) {

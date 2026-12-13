@@ -152,3 +152,11 @@ footer span { padding-inline: 4px; }
 }
 .extra-opening, .add-opening { margin-top: 12px; }
 .quote-tab { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.cover-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cover-options button { min-height: 48px; }
+.cover-options [aria-pressed=true] { background: var(--tint); border-color: #ab846a; }
+.advanced-card > summary { font-size: 16px; }
+.advanced-card > .card { margin-top: 12px; box-shadow: none; }
+.waste-suggestions { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.confirm-width { margin-top: 12px; }
+.box-comparison { font-size: 13px; line-height: 1.5; }
