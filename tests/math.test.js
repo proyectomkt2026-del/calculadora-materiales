@@ -405,7 +405,16 @@ test('KIP pasto: solo 4 m de stock, sentido fijo o comparado, y juntas', () => {
   equivalent([long.layouts[0].strips, long.layouts[0].cut, long.purchase, long.acquired], ['2', '5,5', '11', '44']);
   equivalent([across.purchase, across.acquired], ['12', '48']);
   assert.equal(long.layouts[0].strips.n - 1n, 1n);
-  assert.match(quote('turf', [area(33)], p, 0).errors[0], /largo y ancho/);
+  const byArea = quote('turf', [area(33)], {}, 0);
+  equivalent([byArea.areaReference], ['33']);
+  assert.deepEqual(byArea.errors, []);
+  assert.deepEqual(byArea.options, []);
+  const withWaste = quote('turf', [{ ...area(33), deduction: 3 }], {}, 10);
+  equivalent([withWaste.net, withWaste.areaReference], ['30', '33']);
+  assert.deepEqual(withWaste.options, []);
+  const mixed = quote('turf', [rect(2, 3), area(33)], p, 0);
+  equivalent([mixed.areaReference], ['39']);
+  assert.deepEqual(mixed.options, []);
   assert.ok(option(quote('turf', terrain, { ...p, seams: '' }, 0)).blocked);
   const short = option(quote('turf', terrain, { ...p, maxRoll: 5, seams: '' }, 0));
   assert.ok(short.blocked);

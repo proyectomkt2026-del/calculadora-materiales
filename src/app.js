@@ -72,7 +72,7 @@ function renderSpace(space, index) {
       input('width', type === 'fence' ? 'Altura del cerco' : 'Ancho') + unit + '</div>'
     : linear || divider ? sectionFields(input('length', divider ? 'Ancho del vano' : 'Longitud del tramo') + unit)
       : sectionFields(input('area', 'Superficie (m²)', { full: true }));
-  const methods = linear ? [['direct', 'Ingresar longitud'], ['dimensions', 'Calcular perímetro']]
+  const methods = type === 'turf' ? [['dimensions', 'Tengo largo y ancho'], ['direct', 'Solo sé los m²']] : linear ? [['direct', 'Ingresar longitud'], ['dimensions', 'Calcular perímetro']]
     : [['dimensions', 'Ingresar dimensiones'], ['direct', 'Ingresar m²']];
   const deductionMethod = space.deductionMethod || 'direct';
   const deductionFields = linear || deductionMethod === 'direct'
@@ -121,6 +121,10 @@ function renderProduct() {
   const unit = select('unit', 'Unidad de la pieza', [...units].reverse());
   const seamsOptions = [['', 'Por confirmar'], ['yes', 'Sí, se permiten'], ['no', 'No se permiten']];
   if (type === 'turf') {
+    if (item().spaces.some(space => space.method === 'direct')) {
+      $('#product').innerHTML = '<p class="section-hint">Estás usando m² como referencia. Para calcular los cortes y el rollo, cambia cada espacio a «Tengo largo y ancho».</p>';
+      return;
+    }
     $('#product').innerHTML = '<fieldset class="group"><legend>Anchos de rollo disponibles</legend><div class="choices">' +
       ['2', '4'].map(width => `<label class="option"><input type="checkbox" data-roll-width="${width}"
         ${p.rollWidths.includes(width) ? 'checked' : ''}> ${width} m</label>`).join('') + '</div></fieldset>' +
@@ -384,6 +388,11 @@ function quoteText(results, chosen, total) {
   results.forEach((result, index) => {
     const option = chosen[index];
     lines.push('', itemName(items[index]) + (option && optionName(option) ? ' · ' + optionName(option) : ''));
+    if (!option && result.areaReference) {
+      lines.push('Superficie de referencia: ' + amount(result.areaReference, 'm²') + ' con la merma aplicada.',
+        'Los cortes y la cantidad de rollo quedan pendientes.', ...result.warnings.map(warning => 'Aviso: ' + warning));
+      return;
+    }
     if (!option) {
       lines.push('Pendiente: ' + (result.errors.join(' ') || 'Completa los datos de la partida.'));
       result.entries.filter(entry => entry.error).forEach(entry => lines.push(entry.error));
@@ -423,12 +432,18 @@ function update() {
   const total = quoteTotal(chosen.map(option => option?.blocked ? null : option));
   const open = ['math-steps', 'alternatives', 'schemes'].filter(id => $('#' + id)?.open);
   const alternativeFocused = document.activeElement?.id === 'alternative';
-  const output = option ? renderOption(result, option) : '<div class="empty"><h3>' + (item().type ? 'Completa los datos' : 'Elige qué necesitas cubrir') +
+  const reference = result.areaReference ? '<div class="purchase"><strong>' + escape(amount(result.areaReference, 'm²')) +
+    '</strong><span>Superficie de referencia con merma</span></div><p class="section-hint">' +
+    'Para calcular la cantidad de rollo y los cortes, cambia a «Tengo largo y ancho» y usa esas medidas.</p>' +
+    '<dl class="stats">' + stat('Superficie neta', amount(result.net, 'm²')) +
+    stat('Merma adicional', fmt(result.percentage) + '%') + '</dl>' +
+    (result.warnings.length ? '<ul class="warnings">' + list(result.warnings) + '</ul>' : '') : '';
+  const output = option ? renderOption(result, option) : reference || '<div class="empty"><h3>' + (item().type ? 'Completa los datos' : 'Elige qué necesitas cubrir') +
     '</h3><p>' + escape(result.errors.join(' ') || 'Selecciona cómo quieres ingresar las medidas.') + '</p></div>';
   const quoteOverview = items.length > 1 ? '<dl class="stats quote-summary">' + items.map((entry, index) =>
     stat((index + 1) + '. ' + itemName(entry), chosen[index]?.blocked ? 'Pendiente de validar' : chosen[index]
       ? amount(chosen[index].purchase, chosen[index].unit) + (chosen[index].total ? ' · ' + priceText(chosen[index]) : '')
-      : 'Por completar')).join('') + '</dl>' : '';
+      : results[index].areaReference ? 'Referencia: ' + amount(results[index].areaReference, 'm²') : 'Por completar')).join('') + '</dl>' : '';
   $('#output').innerHTML = output + quoteOverview + (total.total
     ? '<div class="quote-total">' + escape(total.partial ? 'Subtotal general con IVA' : 'Total general con IVA') +
       '<strong>' + formatCLP(total.total) + '</strong></div>' : '');
@@ -438,7 +453,7 @@ function update() {
     const layout = option.layouts[Number(canvas.dataset.diagram)];
     drawDiagram(canvas, layout.row, layout);
   });
-  $('#copy').disabled = !chosen.some(Boolean);
+  $('#copy').disabled = !chosen.some(Boolean) && !results.some(result => result.areaReference);
   $('#copy').textContent = chosen.some(option => !option || option.blocked || option.estimated) && !$('#copy').disabled
     ? 'Copiar borrador para WhatsApp' : 'Copiar para WhatsApp';
   copiedText = $('#copy').disabled ? '' : quoteText(results, chosen, total);

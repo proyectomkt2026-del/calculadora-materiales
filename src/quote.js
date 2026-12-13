@@ -234,7 +234,6 @@ function standardOptions(type, p, rows, net, factor, warnings) {
 
 function turfOptions(rows, p, factor, warnings) {
   const restricted = Array.isArray(p.rollWidths);
-  if (rows.some(row => !row.width || !row.length)) throw Error('Ingresa largo y ancho del terreno. Los m² por sí solos no permiten calcular los cortes.');
   const modes = restricted ? ['4', '2', 'mixed'].filter(mode => mode === 'mixed'
     ? p.rollWidths.includes('2') && p.rollWidths.includes('4') : p.rollWidths.includes(mode)) : ['4', '2', 'mixed'];
   if (!modes.length) throw Error('Selecciona al menos un ancho de rollo disponible.');
@@ -348,7 +347,13 @@ export function calculateProduct({ type, spaces, product: p, waste, prices = {} 
     result.percentage = percentage;
     const factor = rate(percentage);
     let options;
-    if (type === 'turf') options = turfOptions(rows, p, factor, result.warnings);
+    if (type === 'turf') {
+      if (rows.some(row => !row.width)) {
+        result.areaReference = net.mul(factor);
+        return result;
+      }
+      options = turfOptions(rows, p, factor, result.warnings);
+    }
     else if (type === 'divider') {
       const piece = metres(p.width, 'el ancho de la pieza', p.unit);
       const gap = metres(p.gap, 'la separación', p.unit, { allowZero: true });
